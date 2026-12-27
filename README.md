@@ -1,4 +1,4 @@
-# multi-voice
+# Roundtable
 
 A local roundtable where several open-weight LLMs discuss a topic and take turns
 responding, with optional speech input and human-like spoken replies. Runs
