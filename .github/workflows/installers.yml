@@ -1,0 +1,110 @@
+name: Installers
+
+# Builds the setup downloads, installs them from scratch on a real Mac and a real Windows
+# machine, uses the app, and (when started by hand with "publish") makes the release.
+on:
+  push:
+    branches: ["installers"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a release if every test passes
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  NO_PAUSE: "1"
+  PYTHONUTF8: "1"
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 setup/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup
+          path: dist/*.zip
+
+  macos:
+    needs: package
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: repo}
+      - uses: actions/download-artifact@v4
+        with: {name: setup}
+      - name: Install
+        run: |
+          ditto -xk Roundtable-*-macOS-setup.zip "$HOME/My Apps"
+          "$HOME/My Apps/Roundtable/Install Roundtable (macOS).command"
+      - name: Install again (must skip finished work)
+        run: |
+          time "$HOME/My Apps/Roundtable/Install Roundtable (macOS).command"
+      - name: Use the app
+        run: |
+          pkill ollama || true
+          "$HOME/My Apps/Roundtable/runtime/python/bin/python3" repo/setup/smoke_test.py "$HOME/My Apps/Roundtable"
+      - if: always()
+        run: tail -40 "$HOME/My Apps/Roundtable/runtime/ollama-server.log"; df -h /
+
+  windows:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: repo}
+      - uses: actions/download-artifact@v4
+        with: {name: setup}
+      - name: Install
+        shell: pwsh
+        run: |
+          Expand-Archive (Get-Item Roundtable-*-Windows-setup.zip) "$HOME\My Apps"
+          & "$HOME\My Apps\Roundtable\Install Roundtable (Windows).bat"
+          exit $LASTEXITCODE
+      - name: Install again (must skip finished work)
+        shell: pwsh
+        run: |
+          & "$HOME\My Apps\Roundtable\Install Roundtable (Windows).bat"
+          exit $LASTEXITCODE
+      - name: Use the app
+        shell: pwsh
+        run: |
+          taskkill /IM ollama.exe /F
+          & "$HOME\My Apps\Roundtable\runtime\python\python.exe" repo/setup/smoke_test.py "$HOME\My Apps\Roundtable"
+          exit $LASTEXITCODE
+      - name: The graphics card version of PyTorch exists
+        shell: pwsh
+        run: |
+          $torch = (Select-String -Path repo/setup/requirements-windows.txt -Pattern '^torch==').Line
+          & "$HOME\My Apps\Roundtable\runtime\python\python.exe" -m pip install --dry-run --force-reinstall --no-deps $torch --index-url https://download.pytorch.org/whl/cu130
+          exit $LASTEXITCODE
+      - if: always()
+        shell: pwsh
+        run: |
+          $root = "$HOME\My Apps\Roundtable"
+          Get-Content "$root\runtime\ollama-server.log" -Tail 40
+          "Longest path inside the folder: " + ((Get-ChildItem $root -Recurse -File).FullName | ForEach-Object { $_.Length - $root.Length } | Measure-Object -Maximum).Maximum
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: setup, path: dist}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n 's/__version__ = "\(.*\)"/\1/p' multivoice/__init__.py)
+          (cd dist && sha256sum *.zip > SHA256SUMS.txt)
+          gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --title "Roundtable $VERSION" --notes-file setup/release-notes.md

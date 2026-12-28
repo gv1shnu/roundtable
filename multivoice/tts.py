@@ -35,17 +35,21 @@ class TTS:
         v = self._voice_map.get(speaker)
         return v if v else self._default_voice
 
-    def say(self, speaker: str, text: str) -> None:
+    def synthesize(self, text: str, voice: str):
+        """Return the spoken text as a float32 array, or None if there was nothing to say."""
         import numpy as np
-        import sounddevice as sd
 
-        voice = self._voice_for(speaker)
         chunks = []
         for _gs, _ps, audio in self._pipeline(text, voice=voice):
             chunks.append(audio.detach().cpu().numpy() if hasattr(audio, "detach") else audio)
-        if not chunks:
+        return np.concatenate(chunks).astype("float32") if chunks else None
+
+    def say(self, speaker: str, text: str) -> None:
+        import sounddevice as sd
+
+        wav = self.synthesize(text, self._voice_for(speaker))
+        if wav is None:
             return
-        wav = np.concatenate(chunks).astype("float32")
         sd.play(wav, SAMPLE_RATE)
         sd.wait()
 

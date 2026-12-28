@@ -21,7 +21,9 @@ except (AttributeError, ValueError):
 from multivoice.config import load_config
 from multivoice.llm import LLM
 from multivoice.orchestrator import Orchestrator
+from multivoice.server import ensure_running
 from multivoice.transcript import Transcript
+from multivoice.voices import use_installed
 
 
 def build_speaker(cfg):
@@ -80,7 +82,9 @@ def main() -> int:
             print(f"  • {name:<14} {desc}")
         return 0
 
+    use_installed()
     cfg = load_config(args.config)
+    ensure_running(cfg.ollama_host)
     llm = LLM(cfg.ollama_host)
 
     # Sanity-check that Ollama is up and models are pulled.
@@ -108,9 +112,14 @@ def main() -> int:
     print("=" * 60 + "\n")
 
     def on_reply(participant, text):
+        nonlocal say
         print(f"\n{participant.name}: {text}")
         if say:
-            say(participant.name, text)
+            try:
+                say(participant.name, text)
+            except Exception as e:  # noqa: BLE001  (e.g. no speakers connected)
+                print(f"[warn] Can't play sound ({e}). Continuing text-only.")
+                say = None
 
     seed = get_user_input("You (opening topic): ", listener)
     if seed.lower() in {"/quit", "quit", "exit", ""}:

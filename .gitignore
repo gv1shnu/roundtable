@@ -5,3 +5,5 @@ venv/
 *.wav
 *.log
 .DS_Store
+runtime/
+dist/

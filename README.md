@@ -27,13 +27,40 @@ talking to itself.
 - Two context modes: real-time debate, or independent answers revealed each round
 - Personas, voices, models, and pacing all set in one YAML file
 
-## Requirements
+## Install
+
+Download the setup zip for your computer from the [latest release](https://github.com/gv1shnu/roundtable/releases/latest) and unzip it where you want to keep the app.
+
+| | Mac | Windows |
+|---|---|---|
+| Needs | Apple silicon (M1 or newer), macOS 14+ | 64-bit Windows 10 or 11 |
+| 1. Install | Double-click **Install Roundtable (macOS).command** | Double-click **Install Roundtable (Windows).bat** |
+| 2. Open | Double-click **Start Roundtable (macOS).command** | Double-click **Start Roundtable (Windows).bat** |
+
+The installer downloads everything the app needs: Python, the libraries, [Ollama](https://ollama.com) (unless you already have it) and the AI models. It also fetches the voices and the speech recognition, so the app works offline afterwards. It picks models that suit your computer:
+
+| Memory (Mac) or NVIDIA graphics memory (Windows) | Models | Download |
+|---|---|---|
+| Mac 36 GB, Windows 16 GB | `gemma3:12b`, `llama3.1:8b`, `qwen3.6` | about 36 GB |
+| Mac 16 GB, Windows 8 GB | `gemma3:4b`, `llama3.1:8b`, `qwen2.5:7b` | about 13 GB |
+| Anything less | `gemma3:4b`, `llama3.2:3b`, `qwen2.5:3b` | about 8 GB |
+
+The libraries and voices add a few more GB.
+
+If a download stops, run the installer again and it carries on from there.
+
+**The first time, your computer will warn you**, because the installers aren't signed. On a Mac, open System Settings > Privacy & Security and click **Open Anyway**. On Windows, click **More info**, then **Run anyway**.
+
+
+**To remove it**, delete the folder. The AI models are kept by Ollama: `ollama list` shows them and `ollama rm <name>` deletes one.
+
+## Run from source
+
+You need:
 
 - [Ollama](https://ollama.com/download) (Windows or macOS)
 - Python 3.12 (the ML/audio stack does not yet ship wheels for 3.13+)
 - A GPU helps but isn't required. Reference setup: RTX 3080 Ti Laptop, 16 GB VRAM.
-
-## Setup
 
 ### 1. Models
 
