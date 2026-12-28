@@ -1,5 +1,11 @@
 # Roundtable
 
+![Python](https://img.shields.io/badge/python-3.12-3776AB)
+![Ollama](https://img.shields.io/badge/ollama-local%20LLMs-000000)
+![Speech to text](https://img.shields.io/badge/speech%20to%20text-faster--whisper-8250DF)
+![Text to speech](https://img.shields.io/badge/text%20to%20speech-Kokoro-D6336C)
+![Config](https://img.shields.io/badge/config-YAML-CB171E)
+
 A local roundtable where several open-weight LLMs discuss a topic and take turns
 responding, with optional speech input and human-like spoken replies. Runs
 entirely offline through [Ollama](https://ollama.com) — no cloud APIs, no keys,
