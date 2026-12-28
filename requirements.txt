@@ -19,3 +19,5 @@ sounddevice>=0.4.6
 faster-whisper>=1.0.0
 
 # torch is required by kokoro; install the CUDA build separately (see header).
+# 2.16 removed torch.jit.script, which spaCy's transformer plugin (used by misaki) still needs.
+torch<2.16
