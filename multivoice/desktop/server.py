@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from ..browser import BrowserAutomationError, BrowserLLM, ChallengeRequiredError
 from ..config import Config
 from ..llm import LLM, LLMRouter
-from ..local_models import chat_models
+from ..local_models import chat_models, name_after_models
 from ..orchestrator import Orchestrator
 from ..transcript import Transcript
 
@@ -121,6 +121,7 @@ class RoundtableController:
             for p in self.cfg.participants:
                 if p.backend == "ollama" and req.models.get(p.name) in installed:
                     p.model = req.models[p.name]
+            name_after_models(self.cfg)
         if req.guest is not None:
             self.cfg.browser.guest = req.guest
         if req.participants:

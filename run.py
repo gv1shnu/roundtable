@@ -22,7 +22,7 @@ except (AttributeError, ValueError):
 
 from multivoice.config import load_config
 from multivoice.llm import LLM, LLMRouter
-from multivoice.local_models import use_downloaded_models
+from multivoice.local_models import name_after_models, use_downloaded_models
 from multivoice.orchestrator import Orchestrator
 from multivoice.server import ensure_running
 from multivoice.transcript import Transcript
@@ -36,9 +36,14 @@ def build_speaker(cfg):
     try:
         from multivoice.tts import TTS
 
-        voice_map = {p.name: p.voice for p in cfg.participants}
-        tts = TTS(voice_map)
-        return tts.say
+        tts = TTS()
+
+        def say(speaker: str, text: str) -> None:
+            # Looked up each time: changing a participant's model renames it.
+            tts.voice_map = {p.name: p.voice for p in cfg.participants}
+            tts.say(speaker, text)
+
+        return say
     except Exception as e:  # noqa: BLE001
         print(f"[warn] TTS unavailable ({e}). Continuing text-only.")
         return None
@@ -117,6 +122,7 @@ def main() -> int:
         ensure_running(cfg.ollama_host)
         for note in use_downloaded_models(cfg, LLM(cfg.ollama_host).available_models()):
             print(f"[info] {note}")
+    name_after_models(cfg)
 
     say = build_speaker(cfg)
 

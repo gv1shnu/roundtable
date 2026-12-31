@@ -28,11 +28,11 @@ class TTS:
         # lang_code 'a' = American English, 'b' = British English.
         self._pipeline = KPipeline(lang_code=lang_code)
         self._device = "cuda" if torch.cuda.is_available() else "cpu"
-        self._voice_map = voice_map or {}
+        self.voice_map = voice_map or {}
         self._default_voice = "af_heart"
 
     def _voice_for(self, speaker: str) -> str:
-        v = self._voice_map.get(speaker)
+        v = self.voice_map.get(speaker)
         return v if v else self._default_voice
 
     def synthesize(self, text: str, voice: str):
