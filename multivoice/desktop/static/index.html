@@ -276,6 +276,7 @@
       font-size: 13px;
     }
     .banner.visible { display: flex; }
+    #errorText { white-space: pre-line; }
     .feed {
       flex: 1;
       overflow-y: auto;
@@ -390,6 +391,10 @@
       <div>
         <div class="section-title">Participants</div>
         <div class="participants" id="participantsList"></div>
+        <div class="mode-hint">
+          Browser participants are automated on your own account. The providers' terms
+          may not allow this, and your account could be limited or banned.
+        </div>
       </div>
 
       <div>
@@ -405,6 +410,10 @@
         <div class="setting-row">
           <span>Temperature (Ollama)</span>
           <input type="number" id="tempInput" min="0" max="2" step="0.1" value="0.8" />
+        </div>
+        <div class="setting-row">
+          <span>Show browser window</span>
+          <input type="checkbox" id="showBrowserInput" />
         </div>
       </div>
     </aside>
@@ -460,9 +469,11 @@
     const bannerLoginBtn = document.getElementById("bannerLoginBtn");
 
     function showError(msg, provider) {
-      errorText.textContent = msg;
-      pendingLoginProvider = provider || null;
-      bannerLoginBtn.style.display = provider ? "inline-block" : "none";
+      // Keep earlier failures from the same round on screen.
+      const shown = errorBanner.classList.contains("visible");
+      errorText.textContent = shown ? `${errorText.textContent}\n${msg}` : msg;
+      pendingLoginProvider = provider || (shown ? pendingLoginProvider : null);
+      bannerLoginBtn.style.display = pendingLoginProvider ? "inline-block" : "none";
       errorBanner.classList.add("visible");
     }
 
@@ -526,6 +537,7 @@
       document.getElementById("autoRoundsInput").value = state.conversation.auto_rounds;
       document.getElementById("maxSentencesInput").value = state.conversation.max_reply_sentences;
       document.getElementById("tempInput").value = state.conversation.temperature;
+      document.getElementById("showBrowserInput").checked = !state.browser.headless;
     }
 
     function appendTurn(turn) {
@@ -533,11 +545,12 @@
       const isUser = turn.speaker === "User";
       const row = document.createElement("div");
       row.className = `turn ${isUser ? "user" : ""}`;
-      const initials = turn.speaker.slice(0, 2).toUpperCase();
+      const name = turn.label || turn.speaker;
+      const initials = name.slice(0, 2).toUpperCase();
       row.innerHTML = `
         <div class="avatar">${escapeHtml(initials)}</div>
         <div class="bubble">
-          <div class="speaker-line">${escapeHtml(turn.speaker)}</div>
+          <div class="speaker-line" title="${escapeHtml(turn.model || "")}">${escapeHtml(name)}</div>
           <div>${escapeHtml(turn.content)}</div>
         </div>
       `;
@@ -639,6 +652,10 @@
     });
     document.getElementById("tempInput").addEventListener("change", e => {
       api("/api/settings", { temperature: Number(e.target.value) }).catch(err => showError(err.message));
+    });
+
+    document.getElementById("showBrowserInput").addEventListener("change", e => {
+      api("/api/settings", { headless: !e.target.checked }).catch(err => showError(err.message));
     });
 
     const es = new EventSource("/api/events");

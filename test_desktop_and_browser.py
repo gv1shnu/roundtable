@@ -1,8 +1,12 @@
 """Verify hybrid Ollama/browser routing, delta prompting, and desktop API endpoints."""
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
+from multivoice.browser.adapters.chatgpt import ChatGPTAdapter
+from multivoice.browser.adapters.claude import ClaudeAdapter
+from multivoice.browser.adapters.gemini import GeminiAdapter
 from multivoice.config import Config, ConversationSettings, Participant, load_config
 from multivoice.desktop.server import create_app
 from multivoice.llm import LLMRouter
@@ -92,10 +96,10 @@ def test_desktop_api() -> None:
 
     updated = client.post(
         "/api/settings",
-        json={"context_mode": "query", "participants": {"Sol": False}},
+        json={"context_mode": "query", "participants": {"ChatGPT": False}},
     ).json()
     assert updated["conversation"]["context_mode"] == "query"
-    sol = next(p for p in updated["participants"] if p["name"] == "Sol")
+    sol = next(p for p in updated["participants"] if p["name"] == "ChatGPT")
     assert sol["enabled"] is False
 
     reset = client.post("/api/reset").json()
@@ -121,9 +125,89 @@ def test_disabled_participants_receive_no_requests() -> None:
     assert browser.batch_calls == []
 
 
+def _web(*names: str, mode: str) -> Config:
+    return Config(
+        participants=[
+            Participant(name=n, model=n, persona=n, backend="browser", provider="claude") for n in names
+        ],
+        conversation=ConversationSettings(context_mode=mode),
+    )
+
+
+def test_query_mode_tabs_receive_every_other_reply() -> None:
+    class Recorder(FakeBrowser):
+        def generate_batch(self, requests) -> dict[str, str]:
+            self.sent = {p.name: delta for p, _, _, delta in requests}
+            return {p.name: f"reply-{p.name}" for p, *_ in requests}
+
+    browser = Recorder()
+    tr = Transcript()
+    tr.add("User", "Topic")
+    orch = Orchestrator(_web("A", "B", "C", mode="query"), LLMRouter(FakeOllama(), browser), tr)  # type: ignore[arg-type]
+    orch.round()
+    orch.round()
+    for me in "ABC":
+        for other in "ABC":
+            assert (f"reply-{other}" in (browser.sent[me] or "")) == (me != other)
+
+
+@pytest.mark.parametrize("mode", ["conversation", "query"])
+def test_one_failure_does_not_stop_the_others(mode: str) -> None:
+    class Flaky(FakeBrowser):
+        def generate(self, participant, system, prompt, delta_prompt=None) -> str:
+            if participant.name == "B":
+                raise RuntimeError("signed out")
+            return "ok"
+
+        def generate_batch(self, requests) -> dict:
+            return {p.name: RuntimeError("signed out") if p.name == "B" else "ok" for p, *_ in requests}
+
+    tr = Transcript()
+    tr.add("User", "Topic")
+    orch = Orchestrator(_web("A", "B", "C", mode=mode), LLMRouter(FakeOllama(), Flaky()), tr)  # type: ignore[arg-type]
+    failed: list[str] = []
+    orch.round(on_error=lambda p, e: failed.append(p.name))
+    assert failed == ["B"]
+    assert [t.speaker for t in tr.turns] == ["User", "A", "C"]
+
+
+def test_chatgpt_reply_is_labelled_with_its_model() -> None:
+    label = ChatGPTAdapter().reply_label
+    assert label("gpt-5-6-thinking") == "Sol"
+    assert label("gpt-5-6-t-mini") == "Luna"
+    assert label("gpt-5-6-terra") == "Terra"
+    assert label("something-else") is None and label(None) is None
+
+    class Labelled(FakeBrowser):
+        def reply_info(self, name: str):
+            return "Luna", "gpt-5-6-t-mini"
+
+    tr = Transcript()
+    tr.add("User", "Topic")
+    Orchestrator(_web("ChatGPT", mode="conversation"), LLMRouter(FakeOllama(), Labelled()), tr).round()  # type: ignore[arg-type]
+    assert (tr.turns[-1].speaker, tr.turns[-1].label) == ("ChatGPT", "Luna")
+
+
+def test_gemini_and_claude_labels_come_from_the_model_picker() -> None:
+    gemini = GeminiAdapter().reply_label
+    assert gemini("Hydrogen") == "Hydrogen"
+    assert gemini("3.5 Flash-Lite") == "Flash-Lite"
+    assert gemini("Auto") is None and gemini(None) is None
+
+    claude = ClaudeAdapter().reply_label
+    assert claude("Sonnet 5.6") == "Sonnet"
+    assert claude("Claude Opus 5.6 Extended") == "Opus"
+    assert claude("") is None
+
+
 if __name__ == "__main__":
     test_config_loads_browser_participants()
     test_hybrid_conversation_and_query_modes()
     test_desktop_api()
     test_disabled_participants_receive_no_requests()
+    test_query_mode_tabs_receive_every_other_reply()
+    test_chatgpt_reply_is_labelled_with_its_model()
+    test_gemini_and_claude_labels_come_from_the_model_picker()
+    for mode in ("conversation", "query"):
+        test_one_failure_does_not_stop_the_others(mode)
     print("[desktop & browser tests OK]")

@@ -36,6 +36,11 @@ class Orchestrator:
         if hasattr(self.llm, "reset_session"):
             self.llm.reset_session()
 
+    def reply_info(self, participant: Participant) -> tuple[str | None, str | None]:
+        if hasattr(self.llm, "reply_info"):
+            return self.llm.reply_info(participant)
+        return None, None
+
     def _system_prompt(self, me: Participant) -> str:
         others = [p.name for p in self.active_participants() if p.name != me.name]
         others_str = ", ".join(others) if others else "no one else yet"
@@ -57,7 +62,8 @@ class Orchestrator:
         """Return only turns added since `me` last spoke (for stateful browser tabs)."""
         last_idx = self._cursor.get(me.name, 0)
         end_idx = len(self.transcript.turns) if limit is None else limit
-        new_turns = self.transcript.turns[last_idx:end_idx]
+        # Its own replies are already in its tab.
+        new_turns = [t for t in self.transcript.turns[last_idx:end_idx] if t.speaker != me.name]
         if not new_turns:
             return None
         lines = "\n".join(f"{t.speaker}: {t.content}" for t in new_turns)
@@ -91,30 +97,38 @@ class Orchestrator:
         history = self.transcript.as_text(self.cfg.conversation.context_turns)
         delta = self._delta_prompt(participant)
         reply = self._generate(participant, history, delta_prompt=delta)
-        self.transcript.add(participant.name, reply)
+        self.transcript.add(participant.name, reply, *self.reply_info(participant))
         self._cursor[participant.name] = len(self.transcript.turns)
         return reply
 
-    def round(self, on_reply=None, on_thinking=None) -> None:
+    def round(self, on_reply=None, on_thinking=None, on_error=None) -> None:
         """One full cycle through every active participant, honoring context_mode.
 
         on_reply(participant, text) is called after each turn (for printing/TTS/UI).
         on_thinking(participant) is called right before a participant generates.
+        on_error(participant, exception) is called when one fails; the others still
+        take their turns. Without it, the first failure is raised.
         """
         if self.cfg.conversation.context_mode == "query":
-            self._round_query(on_reply, on_thinking)
+            self._round_query(on_reply, on_thinking, on_error)
         else:
-            self._round_conversation(on_reply, on_thinking)
+            self._round_conversation(on_reply, on_thinking, on_error)
 
-    def _round_conversation(self, on_reply=None, on_thinking=None) -> None:
+    def _round_conversation(self, on_reply=None, on_thinking=None, on_error=None) -> None:
         for participant in self.active_participants():
             if on_thinking:
                 on_thinking(participant)
-            reply = self.one_turn(participant)  # appended live → next agent sees it
+            try:
+                reply = self.one_turn(participant)  # appended live → next agent sees it
+            except Exception as e:  # noqa: BLE001
+                if not on_error:
+                    raise
+                on_error(participant, e)
+                continue
             if on_reply:
                 on_reply(participant, reply)
 
-    def _round_query(self, on_reply=None, on_thinking=None) -> None:
+    def _round_query(self, on_reply=None, on_thinking=None, on_error=None) -> None:
         # Freeze the transcript; everyone answers this same state blindly.
         frozen_len = len(self.transcript.turns)
         frozen = self.transcript.as_text(self.cfg.conversation.context_turns)
@@ -153,18 +167,27 @@ class Orchestrator:
             browser_replies = self.llm.browser.generate_batch(browser_reqs)
 
         for participant in participants:
-            if participant.name in browser_replies:
-                reply = browser_replies[participant.name]
-            else:
-                if on_thinking:
-                    on_thinking(participant)
-                delta = self._delta_prompt(participant, limit=frozen_len)
-                reply = self._generate(participant, frozen, delta_prompt=delta)
+            try:
+                if participant.name in browser_replies:
+                    reply = browser_replies[participant.name]
+                    if isinstance(reply, Exception):
+                        raise reply
+                else:
+                    if on_thinking:
+                        on_thinking(participant)
+                    delta = self._delta_prompt(participant, limit=frozen_len)
+                    reply = self._generate(participant, frozen, delta_prompt=delta)
+            except Exception as e:  # noqa: BLE001
+                if not on_error:
+                    raise
+                on_error(participant, e)
+                continue
             pending.append((participant, reply))
             if on_reply:
                 on_reply(participant, reply)
 
         # Reveal all at once → visible to everyone only from next round on.
         for participant, reply in pending:
-            self.transcript.add(participant.name, reply)
-            self._cursor[participant.name] = len(self.transcript.turns)
+            self.transcript.add(participant.name, reply, *self.reply_info(participant))
+            # Seen only up to the frozen state: this round's other replies are still new.
+            self._cursor[participant.name] = frozen_len

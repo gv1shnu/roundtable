@@ -9,6 +9,7 @@ from .base import (
     SiteAdapter,
     fill_composer,
     first_visible,
+    named_model,
 )
 
 if TYPE_CHECKING:
@@ -33,6 +34,10 @@ class ClaudeAdapter(SiteAdapter):
         "button[aria-label='Stop Response']",
     ]
     _ASSISTANT_MSGS = "[data-is-streaming], .font-claude-response, .font-claude-message"
+    _MODEL_PICKER = [
+        "button[data-testid='model-selector-dropdown']",
+    ]
+    _MODEL_NAMES = ("Opus", "Sonnet", "Haiku", "Fable", "Mythos")
     _LOGIN_MARKERS = [
         "button:has-text('Continue with Google')",
         "input[type='email']",
@@ -57,17 +62,14 @@ class ClaudeAdapter(SiteAdapter):
             self.check_ready(page)
             page.wait_for_timeout(500)
         self.check_ready(page)
-        raise LoginRequiredError(
-            self.name,
-            "Claude composer did not appear. Please sign in via `--login claude`.",
-        )
+        raise LoginRequiredError(self.name, self.no_composer_message())
 
     def submit_prompt(self, page: Page, prompt: str) -> int:
         self.check_ready(page)
         prev_count = page.locator(self._ASSISTANT_MSGS).count()
         composer = first_visible(page, self._COMPOSER)
         if not composer:
-            raise LoginRequiredError(self.name, "Claude input box not found.")
+            raise LoginRequiredError(self.name, self.no_composer_message())
         fill_composer(composer, prompt)
         page.wait_for_timeout(200)
         send_btn = first_visible(page, self._SEND_BTN)
@@ -85,6 +87,14 @@ class ClaudeAdapter(SiteAdapter):
             return streaming.count() > 0
         except Exception:
             return False
+
+    def reply_model(self, page: Page) -> str | None:
+        # The selected entry in the model picker (e.g. "Sonnet 5.6").
+        picker = first_visible(page, self._MODEL_PICKER)
+        return " ".join(picker.inner_text().split()) if picker else None
+
+    def reply_label(self, model: str | None) -> str | None:
+        return named_model(model, self._MODEL_NAMES)
 
     def extract_latest_reply(self, page: Page, prev_count: int) -> str:
         msgs = page.locator(self._ASSISTANT_MSGS)

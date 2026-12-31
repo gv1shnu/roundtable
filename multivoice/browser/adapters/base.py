@@ -1,6 +1,7 @@
 """Base classes and shared helpers for browser-automated LLM site adapters."""
 from __future__ import annotations
 
+import re
 import time
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
@@ -65,6 +66,14 @@ class SiteAdapter(ABC):
     def extract_latest_reply(self, page: Page, prev_count: int) -> str:
         """Return the latest assistant reply text if available, else ''."""
 
+    def reply_model(self, page: Page) -> str | None:
+        """The model id the site shows for its latest reply, if it shows one."""
+        return None
+
+    def reply_label(self, model: str | None) -> str | None:
+        """The name to show in the chat for that model, or None for the participant's own."""
+        return None
+
     def wait_for_reply(
         self,
         page: Page,
@@ -100,8 +109,19 @@ class SiteAdapter(ABC):
 
         if last_text:
             return last_text
-        raise BrowserAutomationError(
-            f"{self.name} timed out after {timeout_seconds}s waiting for a reply."
+        raise BrowserAutomationError(self.timeout_message(timeout_seconds))
+
+    def timeout_message(self, seconds: int) -> str:
+        return (
+            f"{self.name} sent no reply within {seconds}s. You may be over your usage "
+            "limit, or the site may have changed. Turn on 'Show browser window' to see."
+        )
+
+    def no_composer_message(self) -> str:
+        return (
+            f"Couldn't find the message box on {self.name}. You may be signed out or over "
+            "your usage limit, or the site may have changed. Sign in again, or turn on "
+            "'Show browser window' to see."
         )
 
 
@@ -114,6 +134,14 @@ def first_visible(page: Page, selectors: list[str]) -> Locator | None:
                 return loc
         except Exception:
             continue
+    return None
+
+
+def named_model(text: str | None, names: tuple[str, ...]) -> str | None:
+    """The first of `names` (longest first where they overlap) that appears as a word in `text`."""
+    for name in names:
+        if re.search(rf"(?<![\w-]){name}(?![\w-])", text or "", re.IGNORECASE):
+            return name
     return None
 
 

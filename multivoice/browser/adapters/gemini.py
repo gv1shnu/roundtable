@@ -9,6 +9,7 @@ from .base import (
     SiteAdapter,
     fill_composer,
     first_visible,
+    named_model,
 )
 
 if TYPE_CHECKING:
@@ -33,6 +34,11 @@ class GeminiAdapter(SiteAdapter):
         "button[aria-label*='Stop']",
     ]
     _ASSISTANT_MSGS = "model-response, message-content.model-response-text, .model-response-text"
+    _MODEL_PICKER = [
+        "button[data-test-id='bard-mode-menu-button']",
+        "button[aria-label*='mode picker']",
+    ]
+    _MODEL_NAMES = ("Hydrogen", "Helium", "Carbon", "Neon", "Argon", "Flash-Lite", "Flash", "Pro")
     _LOGIN_MARKERS = [
         "a[href*='accounts.google.com']",
         "button:has-text('Sign in')",
@@ -57,17 +63,14 @@ class GeminiAdapter(SiteAdapter):
             self.check_ready(page)
             page.wait_for_timeout(500)
         self.check_ready(page)
-        raise LoginRequiredError(
-            self.name,
-            "Gemini composer did not appear. Please sign in via `--login gemini`.",
-        )
+        raise LoginRequiredError(self.name, self.no_composer_message())
 
     def submit_prompt(self, page: Page, prompt: str) -> int:
         self.check_ready(page)
         prev_count = page.locator(self._ASSISTANT_MSGS).count()
         composer = first_visible(page, self._COMPOSER)
         if not composer:
-            raise LoginRequiredError(self.name, "Gemini input box not found.")
+            raise LoginRequiredError(self.name, self.no_composer_message())
         fill_composer(composer, prompt)
         page.wait_for_timeout(200)
         send_btn = first_visible(page, self._SEND_BTN)
@@ -79,6 +82,14 @@ class GeminiAdapter(SiteAdapter):
 
     def is_generating(self, page: Page) -> bool:
         return first_visible(page, self._STOP_BTN) is not None
+
+    def reply_model(self, page: Page) -> str | None:
+        # The selected entry in the model picker ("Auto" names no model).
+        picker = first_visible(page, self._MODEL_PICKER)
+        return " ".join(picker.inner_text().split()) if picker else None
+
+    def reply_label(self, model: str | None) -> str | None:
+        return named_model(model, self._MODEL_NAMES)
 
     def extract_latest_reply(self, page: Page, prev_count: int) -> str:
         msgs = page.locator(self._ASSISTANT_MSGS)

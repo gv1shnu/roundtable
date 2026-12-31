@@ -72,23 +72,14 @@ class ChatGPTAdapter(SiteAdapter):
             self.check_ready(page)
             page.wait_for_timeout(500)
         self.check_ready(page)
-        title = ""
-        try:
-            title = page.title()
-        except Exception:
-            pass
-        raise LoginRequiredError(
-            self.name,
-            f"ChatGPT composer did not appear (url={page.url}, title={title!r}). "
-            "Try enabling 'Show browser window' or signing in again.",
-        )
+        raise LoginRequiredError(self.name, self.no_composer_message())
 
     def submit_prompt(self, page: Page, prompt: str) -> int:
         self.check_ready(page)
         prev_count = page.locator(self._ASSISTANT_MSGS).count()
         composer = first_visible(page, self._COMPOSER)
         if not composer:
-            raise LoginRequiredError(self.name, "ChatGPT input box not found.")
+            raise LoginRequiredError(self.name, self.no_composer_message())
         fill_composer(composer, prompt)
         page.wait_for_timeout(200)
         send_btn = first_visible(page, self._SEND_BTN)
@@ -100,6 +91,21 @@ class ChatGPTAdapter(SiteAdapter):
 
     def is_generating(self, page: Page) -> bool:
         return first_visible(page, self._STOP_BTN) is not None
+
+    def reply_model(self, page: Page) -> str | None:
+        msgs = page.locator(self._ASSISTANT_MSGS)
+        count = msgs.count()
+        return msgs.nth(count - 1).get_attribute("data-message-model-slug") if count else None
+
+    def reply_label(self, model: str | None) -> str | None:
+        parts = (model or "").lower().split("-")
+        for name in ("sol", "terra", "luna"):
+            if name in parts:
+                return name.title()
+        # GPT-5.6 ids usually omit the name; the small "mini" one is Luna.
+        if parts[:3] == ["gpt", "5", "6"]:
+            return "Luna" if "mini" in parts else "Sol"
+        return None
 
     def extract_latest_reply(self, page: Page, prev_count: int) -> str:
         msgs = page.locator(self._ASSISTANT_MSGS)

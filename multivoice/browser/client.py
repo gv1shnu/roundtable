@@ -22,6 +22,7 @@ class BrowserLLM:
         self.settings = settings
         self.session = BrowserSession(settings)
         self._tabs: dict[str, _TabState] = {}
+        self._reply_info: dict[str, tuple[str | None, str | None]] = {}
 
     def _tab_key(self, participant: Participant) -> str:
         provider = participant.provider or participant.model
@@ -37,6 +38,17 @@ class BrowserLLM:
         if not state.initialized:
             return f"{system}\n\n{prompt}"
         return delta_prompt if delta_prompt else prompt
+
+    def reply_info(self, name: str) -> tuple[str | None, str | None]:
+        """(chat label, model id) for the last reply from participant `name`."""
+        return self._reply_info.get(name, (None, None))
+
+    def _note_model(self, name: str, adapter, page) -> None:
+        try:
+            model = adapter.reply_model(page)
+        except Exception:  # noqa: BLE001  (a missing name must not lose the reply)
+            model = None
+        self._reply_info[name] = (adapter.reply_label(model), model)
 
     def generate(
         self,
@@ -63,6 +75,7 @@ class BrowserLLM:
                 poll_interval_ms=self.settings.poll_interval_ms,
             )
             state.initialized = True
+            self._note_model(participant.name, adapter, page)
             return reply
 
         return self.session.run(_run)
@@ -70,23 +83,31 @@ class BrowserLLM:
     def generate_batch(
         self,
         requests: list[tuple[Participant, str, str, str | None]],
-    ) -> dict[str, str]:
-        """Submit prompts to multiple browser participants and poll them together."""
+    ) -> dict[str, str | Exception]:
+        """Submit prompts to multiple browser participants and poll them together.
+
+        Each name maps to its reply, or to the exception that stopped that one.
+        """
         if not requests:
             return {}
 
-        def _run_batch() -> dict[str, str]:
+        def _run_batch() -> dict[str, str | Exception]:
             pending = []
+            results: dict[str, str | Exception] = {}
             for participant, system, prompt, delta_prompt in requests:
-                provider = participant.provider or participant.model
-                adapter = get_adapter(provider)
-                key = self._tab_key(participant)
-                state = self._tabs.setdefault(key, _TabState())
-                page = self.session.get_page(key)
-                if not state.initialized:
-                    adapter.start_new_chat(page)
-                turn_prompt = self._build_turn_prompt(state, system, prompt, delta_prompt)
-                prev_count = adapter.submit_prompt(page, turn_prompt)
+                try:
+                    provider = participant.provider or participant.model
+                    adapter = get_adapter(provider)
+                    key = self._tab_key(participant)
+                    state = self._tabs.setdefault(key, _TabState())
+                    page = self.session.get_page(key)
+                    if not state.initialized:
+                        adapter.start_new_chat(page)
+                    turn_prompt = self._build_turn_prompt(state, system, prompt, delta_prompt)
+                    prev_count = adapter.submit_prompt(page, turn_prompt)
+                except Exception as e:  # noqa: BLE001
+                    results[participant.name] = e
+                    continue
                 pending.append(
                     {
                         "name": participant.name,
@@ -109,15 +130,19 @@ class BrowserLLM:
                         continue
                     adapter = item["adapter"]
                     page = item["page"]
-                    adapter.check_ready(page)
-                    generating = adapter.is_generating(page)
-                    text = adapter.extract_latest_reply(page, item["prev_count"]).strip()
+                    try:
+                        adapter.check_ready(page)
+                        generating = adapter.is_generating(page)
+                        text = adapter.extract_latest_reply(page, item["prev_count"]).strip()
+                    except Exception as e:  # noqa: BLE001
+                        results[item["name"]] = e
+                        item["done"] = True
+                        continue
                     if text and not generating:
                         if text == item["last_text"]:
                             item["stable_ticks"] += 1
                             if item["stable_ticks"] >= 2:
                                 item["done"] = True
-                                item["state"].initialized = True
                         else:
                             item["last_text"] = text
                             item["stable_ticks"] = 0
@@ -126,17 +151,20 @@ class BrowserLLM:
                             item["last_text"] = text
                         item["stable_ticks"] = 0
 
-                if any(not item["done"] for item in pending):
-                    pending[0]["page"].wait_for_timeout(poll_ms)
+                waiting = [item for item in pending if not item["done"]]
+                if waiting:
+                    waiting[0]["page"].wait_for_timeout(poll_ms)
 
-            results: dict[str, str] = {}
             for item in pending:
+                if item["name"] in results:
+                    continue
                 if item["last_text"]:
                     item["state"].initialized = True
                     results[item["name"]] = item["last_text"]
+                    self._note_model(item["name"], item["adapter"], item["page"])
                 else:
-                    raise BrowserAutomationError(
-                        f"{item['name']} timed out after {self.settings.timeout_seconds}s."
+                    results[item["name"]] = BrowserAutomationError(
+                        item["adapter"].timeout_message(self.settings.timeout_seconds)
                     )
             return results
 

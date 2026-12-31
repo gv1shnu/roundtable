@@ -101,6 +101,8 @@ def main() -> int:
         from multivoice.browser import BrowserLLM
 
         provider = None if args.login == "all" else args.login
+        print("Web participants are automated on your own account. The providers' terms may")
+        print("not allow this, and your account could be limited or banned.")
         print("Opening browser window for sign-in. Close the window when finished...")
         browser = BrowserLLM(cfg.browser)
         try:
@@ -158,7 +160,8 @@ def main() -> int:
 
     def on_reply(participant, text):
         nonlocal say
-        print(f"\n{participant.name}: {text}")
+        label = router.reply_info(participant)[0] or participant.name
+        print(f"\n{label}: {text}")
         if say:
             try:
                 say(participant.name, text)
@@ -176,7 +179,10 @@ def main() -> int:
     try:
         while True:
             for _ in range(cfg.conversation.auto_rounds):
-                orch.round(on_reply=on_reply)
+                orch.round(
+                    on_reply=on_reply,
+                    on_error=lambda p, e: print(f"\n[warn] {p.name}: {e}"),
+                )
 
             user = get_user_input(
                 "\nYou (interject / Enter to continue / /quit): ", listener

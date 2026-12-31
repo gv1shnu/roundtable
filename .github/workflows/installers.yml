@@ -5,6 +5,7 @@ name: Installers
 on:
   push:
     branches: ["installers"]
+  pull_request:
   workflow_dispatch:
     inputs:
       publish:
@@ -20,6 +21,16 @@ env:
   PYTHONUTF8: "1"
 
 jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q ollama PyYAML fastapi uvicorn httpx pytest
+      - run: python -m pytest -q test_desktop_and_browser.py
+      - run: python test_modes.py
+
   package:
     runs-on: ubuntu-latest
     steps:

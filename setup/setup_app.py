@@ -1,7 +1,9 @@
 """Last part of the Roundtable installer: Ollama, the AI models and the voices."""
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 import sys
 
 import common
@@ -38,13 +40,23 @@ def configure():
     return load_config(CONFIG)
 
 
+def install_browser() -> None:
+    """Fetch the browser used for web sign-in, for computers without Google Chrome."""
+    print("- Downloading the browser used for web sign-in...", flush=True)
+    env = dict(os.environ, PLAYWRIGHT_BROWSERS_PATH=str(server.BROWSERS))
+    if subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], env=env).returncode:
+        raise SetupError("could not download the browser used for web sign-in")
+
+
 def main() -> int:
     try:
         common.install_ollama(server)
         cfg = configure()
         if not server.ensure_running(cfg.ollama_host):
             raise SetupError(f"Ollama did not start at {cfg.ollama_host}. See runtime/ollama-server.log.")
-        common.pull_models(cfg.ollama_host.rstrip("/"), [p.model for p in cfg.participants])
+        common.pull_models(cfg.ollama_host.rstrip("/"), 
+                           [p.model for p in cfg.participants if p.backend == "ollama"])
+        install_browser()
         print("- Downloading the voices and speech recognition...", flush=True)
         voices.fetch(cfg)
     except (SetupError, OSError) as e:

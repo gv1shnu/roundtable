@@ -15,9 +15,9 @@ Each participant is a different model with its own persona and voice, so the
 conversation has genuinely different reasoning styles rather than one model
 talking to itself.
 
-> Note: these are open-weight stand-ins, not the hosted GPT / Claude / Gemini
-> models (those aren't available to self-host). Gemma is Google's open model,
-> the closest local equivalent to Gemini.
+> The local models are open-weight stand-ins. The hosted Gemini, ChatGPT and Claude
+> can also join through your own web sign-in (off by default). This automates their
+> websites, which their terms may not allow, and your account could be limited or banned.
 
 ## Features
 
@@ -37,7 +37,7 @@ Download the setup zip for your computer from the [latest release](https://githu
 | 1. Install | Double-click **Install Roundtable (macOS).command** | Double-click **Install Roundtable (Windows).bat** |
 | 2. Open | Double-click **Start Roundtable (macOS).command** | Double-click **Start Roundtable (Windows).bat** |
 
-The installer downloads everything the app needs: Python, the libraries, [Ollama](https://ollama.com) (unless you already have it) and the AI models. It also fetches the voices and the speech recognition, so the app works offline afterwards. It picks models that suit your computer:
+The installer downloads everything the app needs: Python, the libraries, [Ollama](https://ollama.com) (unless you already have it), a browser for web sign-in and the AI models. It also fetches the voices and the speech recognition, so the app works offline afterwards. It picks models that suit your computer:
 
 | Memory (Mac) or NVIDIA graphics memory (Windows) | Models | Download |
 |---|---|---|
