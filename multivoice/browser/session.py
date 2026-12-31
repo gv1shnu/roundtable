@@ -16,8 +16,10 @@ if TYPE_CHECKING:
 T = TypeVar("T")
 
 
-def wait_for_sign_in(ctx, tabs, poll_ms: int = 500, settle: int = 6) -> None:
+def wait_for_sign_in(ctx, tabs, poll_ms: int = 500, settle: int = 6) -> list[bool]:
     """Return once every (adapter, page) is signed in or closed.
+
+    The result says which pages looked signed in when last seen.
 
     A page must look signed in `settle` polls in a row, because a site can draw its
     chat box before its sign-in button.
@@ -35,7 +37,7 @@ def wait_for_sign_in(ctx, tabs, poll_ms: int = 500, settle: int = 6) -> None:
             waiting = waiting or streak[i] < settle
         open_pages = [p for p in ctx.pages if not p.is_closed()]
         if not waiting or not open_pages:
-            return
+            return [count > 0 for count in streak]
         open_pages[0].wait_for_timeout(poll_ms)
 
 
@@ -133,7 +135,7 @@ class BrowserSession:
         except Exception:
             pass
 
-    def open_login_window(self, provider: str | None = None) -> None:
+    def open_login_window(self, provider: str | None = None) -> dict[str, bool]:
         """Open a visible browser window for manual sign-in; it closes itself once signed in."""
         adapters = [get_adapter(p) for p in ([provider] if provider else ("gemini", "chatgpt", "claude"))]
 
@@ -155,8 +157,9 @@ class BrowserSession:
                 tabs.append((adapter, page))
 
             # Wait until every site is signed in, or the user closes the window.
+            seen: list[bool] = []
             try:
-                wait_for_sign_in(ctx, tabs)
+                seen = wait_for_sign_in(ctx, tabs)
             except Exception:
                 pass
             finally:
@@ -171,5 +174,6 @@ class BrowserSession:
                     except Exception:
                         pass
                     self._pw = None
+            return {adapter.name: ok for adapter, ok in zip(adapters, seen)}
 
-        self.run(_login)
+        return self.run(_login)

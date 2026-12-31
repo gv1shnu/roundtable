@@ -134,8 +134,8 @@ conversation:
 
 - `conversation` — within a round, each model sees the earlier models' replies
   and reacts to them. A live debate.
-- `query` — every model answers the same frozen state independently; the replies
-  are revealed together and only become visible to the others the next round.
+- `query` — every model answers the same frozen state independently; each reply
+  shows as soon as it is ready, but the others only see it from the next round.
 
 ### Voice
 
