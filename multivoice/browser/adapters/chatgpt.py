@@ -17,7 +17,6 @@ if TYPE_CHECKING:
 
 class ChatGPTAdapter(SiteAdapter):
     name = "chatgpt"
-    allows_guest = True
     url = "https://chatgpt.com/"
 
     _COMPOSER = [

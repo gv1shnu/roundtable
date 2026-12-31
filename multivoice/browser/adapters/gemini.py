@@ -18,7 +18,6 @@ if TYPE_CHECKING:
 
 class GeminiAdapter(SiteAdapter):
     name = "gemini"
-    allows_guest = True
     url = "https://gemini.google.com/app"
 
     _COMPOSER = [

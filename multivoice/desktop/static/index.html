@@ -534,7 +534,9 @@
               <span class="badge ${isBrowser ? "browser" : "ollama"}">${isBrowser ? "Browser" : "Ollama"}</span>
             </div>
             ${isBrowser
-              ? `<button class="btn signin-btn">Sign in</button>`
+              ? (p.signed_in
+                ? `<div class="participant-sub">Signed in</div>`
+                : `<button class="btn signin-btn">Sign in</button>`)
               : `<select class="model-select" aria-label="Model for ${escapeHtml(p.name)}">${modelOptions(p.model)}</select>`}
           </div>
           <label class="toggle">
@@ -565,7 +567,7 @@
       document.getElementById("modeConversation").classList.toggle("active", !isQuery);
       document.getElementById("modeQuery").classList.toggle("active", isQuery);
       document.getElementById("modeHint").textContent = isQuery
-        ? "Simultaneous: every model answers the same frozen state blindly (browser tabs run in parallel)."
+        ? "Simultaneous: every model answers at once, blind to the others. Replies show as they finish."
         : "Live debate: each model sees earlier replies in the same round.";
       document.getElementById("autoRoundsInput").value = state.conversation.auto_rounds;
       document.getElementById("maxSentencesInput").value = state.conversation.max_reply_sentences;

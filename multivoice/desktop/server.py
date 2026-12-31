@@ -5,7 +5,7 @@ import asyncio
 import json
 import queue
 import threading
-import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -14,7 +14,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel
 
-from ..browser import BrowserAutomationError, BrowserLLM, ChallengeRequiredError
+from ..browser import BrowserAutomationError, BrowserLLM, ChallengeRequiredError, LoginRequiredError
 from ..config import Config
 from ..llm import LLM, LLMRouter
 from ..local_models import chat_models, name_after_models
@@ -48,6 +48,7 @@ class RoundtableController:
     def __init__(self, cfg: Config, say=None):
         self.cfg = cfg
         self.say = say
+        self._speech = ThreadPoolExecutor(max_workers=1, thread_name_prefix="speech")
         self.ollama = LLM(cfg.ollama_host)
         self.browser = BrowserLLM(cfg.browser)
         self.router = LLMRouter(self.ollama, self.browser)
@@ -55,7 +56,6 @@ class RoundtableController:
         self.orch = Orchestrator(cfg, self.router, self.transcript)
 
         self._lock = threading.Lock()
-        self._verify_lock = threading.Lock()  # one sign-in check at a time
         self.running = False
         self.login_active = False
         self.thinking: list[str] = []
@@ -83,13 +83,14 @@ class RoundtableController:
                     "model": p.model,
                     "persona": p.persona,
                     "enabled": p.enabled,
+                    "signed_in": p.backend == "browser"
+                    and (p.provider or p.model) in getattr(self.browser, "signed_in", ()),
                 }
                 for p in self.cfg.participants
             ],
             "conversation": asdict(self.cfg.conversation),
             "browser": {
                 "headless": self.cfg.browser.headless,
-                "guest": self.cfg.browser.guest,
                 "timeout_seconds": self.cfg.browser.timeout_seconds,
             },
             "turns": [
@@ -133,7 +134,7 @@ class RoundtableController:
             for p in newly_enabled_browser:
                 provider = p.provider or p.model
                 threading.Thread(
-                    target=self._verify_or_login,
+                    target=self._check_sign_in,
                     args=(p.name, provider),
                     daemon=True,
                 ).start()
@@ -141,36 +142,21 @@ class RoundtableController:
         self._emit("state", state)
         return state
 
-    def _verify_or_login(self, name: str, provider: str) -> None:
-        """After a participant is switched on: nothing if signed in, else open its window."""
-        with self._verify_lock:
-            self._wait_for_login_window()
-            participant = next(p for p in self.cfg.participants if p.name == name)
-            if self.running or not participant.enabled:
-                return
-            self._emit("status", {"running": False, "thinking": [f"Checking {name} sign-in"]})
-            try:
-                status = self.browser.sign_in_status(provider)
-                if status == "challenge" and self.cfg.browser.headless:
-                    # The person has to pass the check themselves, so they need to see it.
-                    self._show_browser_window()
-                    status = self.browser.sign_in_status(provider)
-            except Exception:  # noqa: BLE001
-                status = "signed_out"
-            finally:
-                self._emit("status", {"running": self.running, "thinking": list(self.thinking)})
+    def _check_sign_in(self, name: str, provider: str) -> None:
+        """After a participant is switched on: learn whether to offer Sign in.
 
-            usable = status == "ready" or (status == "guest" and self.cfg.browser.guest)
-            if not usable and participant.enabled:
-                try:
-                    self.open_login(provider)
-                except HTTPException:
-                    return
-                self._wait_for_login_window()
-
-    def _wait_for_login_window(self) -> None:
-        while self.login_active:
-            time.sleep(0.3)
+        Never opens a window, so it only looks while the browser is hidden.
+        """
+        if not self.cfg.browser.headless or self.running or self.login_active:
+            return
+        self._emit("status", {"running": False, "thinking": [f"Checking {name} sign-in"]})
+        try:
+            self.browser.sign_in_status(provider)
+        except Exception:  # noqa: BLE001  (the Sign in button just stays)
+            pass
+        finally:
+            self._emit("status", {"running": self.running, "thinking": list(self.thinking)})
+            self._emit("state", self.snapshot())
 
     def _show_browser_window(self) -> None:
         self.cfg.browser.headless = False
@@ -218,7 +204,10 @@ class RoundtableController:
                     },
                 )
                 self._emit("status", {"running": True, "thinking": list(self.thinking)})
-                if self.say:
+                if self.say and self.cfg.conversation.context_mode == "query":
+                    # Speaking must not hold back the next reply from the screen.
+                    self._speech.submit(self.say, participant.name, text)
+                elif self.say:
                     try:
                         self.say(participant.name, text)
                     except Exception:
@@ -230,6 +219,8 @@ class RoundtableController:
                 if participant.name in self.thinking:
                     self.thinking.remove(participant.name)
                 browser = isinstance(exc, BrowserAutomationError)
+                if isinstance(exc, LoginRequiredError) and hasattr(self.browser, "set_signed_in"):
+                    self.browser.set_signed_in(exc.provider, False)
                 self._emit(
                     "error",
                     {
@@ -250,6 +241,7 @@ class RoundtableController:
             self.thinking.clear()
             self.running = False
             self._emit("status", {"running": False, "thinking": []})
+            self._emit("state", self.snapshot())  # who is signed in may have changed
 
     def open_login(self, provider: str | None = None) -> None:
         with self._lock:
@@ -269,6 +261,7 @@ class RoundtableController:
             finally:
                 self.login_active = False
                 self._emit("login", {"active": False, "provider": provider})
+                self._emit("state", self.snapshot())
 
         threading.Thread(target=_worker, daemon=True).start()
 

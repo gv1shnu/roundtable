@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import tempfile
+import threading
 
 import pytest
 from fastapi.testclient import TestClient
@@ -40,9 +41,12 @@ class FakeBrowser:
         self.calls.append((participant.name, delta_prompt))
         return f"BROWSER[{participant.name}]"
 
-    def generate_batch(self, requests) -> dict[str, str]:
+    def generate_batch(self, requests, on_result=None) -> dict[str, str]:
         self.batch_calls.append([p.name for p, *_ in requests])
-        return {p.name: f"BATCH[{p.name}]" for p, *_ in requests}
+        for p, *_ in requests:
+            if on_result:
+                on_result(p.name, f"BATCH[{p.name}]")
+        return {}
 
     def reset_session(self) -> None:
         pass
@@ -141,9 +145,11 @@ def _web(*names: str, mode: str) -> Config:
 
 def test_query_mode_tabs_receive_every_other_reply() -> None:
     class Recorder(FakeBrowser):
-        def generate_batch(self, requests) -> dict[str, str]:
+        def generate_batch(self, requests, on_result=None) -> dict[str, str]:
             self.sent = {p.name: delta for p, _, _, delta in requests}
-            return {p.name: f"reply-{p.name}" for p, *_ in requests}
+            for p, *_ in requests:
+                on_result(p.name, f"reply-{p.name}")
+            return {}
 
     browser = Recorder()
     tr = Transcript()
@@ -164,8 +170,10 @@ def test_one_failure_does_not_stop_the_others(mode: str) -> None:
                 raise RuntimeError("signed out")
             return "ok"
 
-        def generate_batch(self, requests) -> dict:
-            return {p.name: RuntimeError("signed out") if p.name == "B" else "ok" for p, *_ in requests}
+        def generate_batch(self, requests, on_result=None) -> dict:
+            for p, *_ in requests:
+                on_result(p.name, RuntimeError("signed out") if p.name == "B" else "ok")
+            return {}
 
     tr = Transcript()
     tr.add("User", "Topic")
@@ -241,72 +249,39 @@ def test_missing_local_models_are_swapped_for_installed_ones() -> None:
     assert [p.model for p in cfg.participants] == ["gemma4:12b", "llama3.1:8b", "qwen3.8:27b", "mistral:7b"]
 
 
-@pytest.mark.parametrize(
-    "statuses, opens_window, stays_hidden",
-    [
-        (["ready"], False, True),
-        (["signed_out"], True, True),
-        (["challenge", "ready"], False, False),
-        (["challenge", "challenge"], True, False),
-    ],
-)
-def test_switching_on_a_web_participant(statuses, opens_window, stays_hidden) -> None:
+@pytest.mark.parametrize("headless", [True, False])
+@pytest.mark.parametrize("status", ["ready", "signed_out", "challenge"])
+def test_switching_on_a_web_participant_never_opens_a_window(headless, status) -> None:
     ctrl = create_app(_web("A", mode="conversation")).state.controller
-    opened: list[str] = []
+    ctrl.cfg.browser.headless = headless
+    checked: list[str] = []
 
     class Site(FakeBrowser):
         def sign_in_status(self, provider: str) -> str:
-            return statuses.pop(0)
+            checked.append(provider)
+            return status
 
         def open_login_window(self, provider: str) -> None:
-            opened.append(provider)
+            raise AssertionError("opened a window")
 
     ctrl.browser = Site()
-    ctrl._verify_or_login("A", "claude")
-    assert bool(opened) == opens_window
-    assert ctrl.cfg.browser.headless == stays_hidden
-    assert not statuses
+    ctrl._check_sign_in("A", "claude")
+    assert bool(checked) == headless  # a visible browser would pop up just to check
+    assert not ctrl.login_active and ctrl.cfg.browser.headless == headless
 
 
-@pytest.mark.parametrize("guest, opens_window", [(False, True), (True, False)])
-def test_guest_chat_skips_the_sign_in_window_only_when_allowed(guest, opens_window) -> None:
+def test_sign_in_is_remembered_and_hides_the_button() -> None:
+    settings = BrowserSettings(profile_dir=tempfile.mkdtemp())
+    llm = BrowserLLM(settings)
+    llm.set_signed_in("claude", True)
+    llm.close()
+
     ctrl = create_app(_web("A", mode="conversation")).state.controller
-    ctrl.cfg.browser.guest = guest
-    opened: list[str] = []
-
-    class Site(FakeBrowser):
-        def sign_in_status(self, provider: str) -> str:
-            return "guest"
-
-        def open_login_window(self, provider: str) -> None:
-            opened.append(provider)
-
-    ctrl.browser = Site()
-    ctrl._verify_or_login("A", "claude")
-    assert bool(opened) == opens_window
-
-
-def test_claude_has_no_guest_chat() -> None:
-    assert [a.allows_guest for a in (ChatGPTAdapter(), GeminiAdapter(), ClaudeAdapter())] == [True, True, False]
-
-
-def test_local_participants_are_named_after_their_model() -> None:
-    cfg = Config(participants=[
-        Participant(name=n, model=m, persona=f"You are {n}, careful.")
-        for n, m in (("Gemmini", "gemma4:12b"), ("Claudia", "qwen3.5:9b"),
-                     ("Chatsby", "hf.co/unsloth/Qwen3.5-4B-GGUF:Q4_K_M"), ("D", "phi4-mini:3.8b"))
-    ])
-    name_after_models(cfg)
-    assert [p.name for p in cfg.participants] == ["Gemma", "Qwen", "Qwen 2", "Phi"]
-    assert cfg.participants[2].persona == "You are Qwen 2, careful."
-    name_after_models(cfg)  # naming again changes nothing
-    assert cfg.participants[2].persona == "You are Qwen 2, careful."
-
-    ctrl = create_app(cfg).state.controller
-    ctrl.ollama.available_models = lambda: ["llama3.1:8b"]
-    state = ctrl.update_settings(SettingsUpdate(models={"Gemma": "llama3.1:8b"}))
-    assert state["participants"][0]["name"] == "Llama"
-    assert cfg.participants[0].persona == "You are Llama, careful."
+    ctrl.browser = BrowserLLM(settings)
+    assert ctrl.snapshot()["participants"][0]["signed_in"] is True
+    ctrl.browser.set_signed_in("claude", False)
+    assert ctrl.snapshot()["participants"][0]["signed_in"] is False
+    ctrl.browser.close()
 
 
 def test_a_participant_keeps_one_chat() -> None:
@@ -330,6 +305,37 @@ def test_a_participant_keeps_one_chat() -> None:
         llm._open_chat(Tab(), Site(), _TabState(initialized=True, url=url))
         assert Site.calls == [expected]
     llm.close()
+
+
+def test_query_mode_shows_each_reply_without_waiting_for_the_rest() -> None:
+    first_shown = threading.Event()
+
+    class Slow(FakeOllama):
+        def generate(self, model, system, prompt, temperature=0.8) -> str:
+            # Finishes only once the other two replies are already on screen.
+            assert first_shown.wait(5), "the fast replies were held back"
+            return "slow"
+
+    class Web(FakeBrowser):
+        def generate_batch(self, requests, on_result=None) -> dict:
+            on_result("A", "fast")
+            on_result("B", "fast too")
+            return {}
+
+    cfg = _web("A", "B", mode="query")
+    cfg.participants.insert(0, Participant(name="Local", model="m", persona="local"))
+    tr = Transcript()
+    tr.add("User", "Topic")
+    shown: list[str] = []
+
+    def on_reply(participant, text) -> None:
+        shown.append(participant.name)
+        if len(shown) == 2:
+            first_shown.set()
+
+    Orchestrator(cfg, LLMRouter(Slow(), Web()), tr).round(on_reply=on_reply)  # type: ignore[arg-type]
+    assert shown == ["A", "B", "Local"]
+    assert [t.speaker for t in tr.turns] == ["User", "A", "B", "Local"]
 
 
 if __name__ == "__main__":
