@@ -11,7 +11,7 @@ ollama_host: "http://localhost:11434"   # local Ollama; same on Windows and macO
 
 participants:
   - name: "Gemmini"          # Google-ish stand-in
-    model: "gemma3:12b"
+    model: "gemma4:12b"
     voice: "am_michael"      # Kokoro voice id (see: python run.py --list-voices)
     persona: >
       You are Gemmini, analytical and structured. You like breaking problems into
@@ -25,7 +25,7 @@ participants:
       keep energy up, and try to move the group toward useful conclusions.
 
   - name: "Claudia"          # Claude-ish stand-in
-    model: "qwen3.6:latest"
+    model: "qwen3.5:9b"
     voice: "bm_george"
     persona: >
       You are Claudia, thoughtful and careful. You question assumptions, weigh nuance,
