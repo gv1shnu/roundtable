@@ -26,6 +26,7 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 class SettingsUpdate(BaseModel):
     context_mode: str | None = None
+    random_order: bool | None = None
     auto_rounds: int | None = None
     max_reply_sentences: int | None = None
     temperature: float | None = None
@@ -106,6 +107,8 @@ class RoundtableController:
     def update_settings(self, req: SettingsUpdate) -> dict[str, Any]:
         if req.context_mode in ("conversation", "query"):
             self.cfg.conversation.context_mode = req.context_mode
+        if req.random_order is not None:
+            self.cfg.conversation.random_order = req.random_order
         if req.auto_rounds is not None and req.auto_rounds >= 1:
             self.cfg.conversation.auto_rounds = req.auto_rounds
         if req.max_reply_sentences is not None and req.max_reply_sentences >= 1:
