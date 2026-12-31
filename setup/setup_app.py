@@ -18,11 +18,11 @@ CONFIGURED = RUNTIME / ".models-chosen"
 
 # The models in config.yaml, and what replaces them on computers with less memory.
 TIERS = [
-    {"name": "large", "min_ram": 36, "min_vram": 16, "size_gb": 36, "swap": {}},
+    {"name": "large", "min_ram": 36, "min_vram": 16, "size_gb": 20, "swap": {}},
     {"name": "medium", "min_ram": 16, "min_vram": 8, "size_gb": 13,
-     "swap": {"gemma3:12b": "gemma3:4b", "qwen3.6:latest": "qwen2.5:7b"}},
+     "swap": {"gemma4:12b": "gemma3:4b", "qwen3.5:9b": "qwen2.5:7b"}},
     {"name": "small", "min_ram": 0, "min_vram": 0, "size_gb": 8,
-     "swap": {"gemma3:12b": "gemma3:4b", "llama3.1:8b": "llama3.2:3b", "qwen3.6:latest": "qwen2.5:3b"}},
+     "swap": {"gemma4:12b": "gemma3:4b", "llama3.1:8b": "llama3.2:3b", "qwen3.5:9b": "qwen2.5:3b"}},
 ]
 
 

@@ -1,11 +1,12 @@
 # ── multi-voice configuration ──────────────────────────────────────────────
 # Each participant is a local Ollama model + a persona.
-# qwen3.6 is already installed. Pull the other two:
-#   ollama pull gemma3:12b
+# Pull the models first:
+#   ollama pull gemma4:12b
 #   ollama pull llama3.1:8b
+#   ollama pull qwen3.5:9b
 # Tuned for a 16GB GPU (RTX 3080 Ti Laptop). Models run one at a time, so only
-# the largest needs to fit in VRAM. qwen3.6 (23GB) spills to system RAM and will
-# be the slowest turn; the others stay fully on-GPU and fast.
+# the largest needs to fit in VRAM. gemma4:12b is the largest and may
+# be the slowest turn; all three fit on the GPU.
 
 ollama_host: "http://localhost:11434"   # local Ollama; same on Windows and macOS
 
