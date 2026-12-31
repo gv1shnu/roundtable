@@ -30,6 +30,7 @@ class SettingsUpdate(BaseModel):
     max_reply_sentences: int | None = None
     temperature: float | None = None
     headless: bool | None = None
+    guest: bool | None = None
     participants: dict[str, bool] | None = None
     models: dict[str, str] | None = None
 
@@ -89,6 +90,7 @@ class RoundtableController:
             "conversation": asdict(self.cfg.conversation),
             "browser": {
                 "headless": self.cfg.browser.headless,
+                "guest": self.cfg.browser.guest,
                 "timeout_seconds": self.cfg.browser.timeout_seconds,
             },
             "turns": [
@@ -119,6 +121,8 @@ class RoundtableController:
             for p in self.cfg.participants:
                 if p.backend == "ollama" and req.models.get(p.name) in installed:
                     p.model = req.models[p.name]
+        if req.guest is not None:
+            self.cfg.browser.guest = req.guest
         if req.participants:
             newly_enabled_browser = []
             for p in self.cfg.participants:
@@ -158,7 +162,8 @@ class RoundtableController:
             finally:
                 self._emit("status", {"running": self.running, "thinking": list(self.thinking)})
 
-            if status != "ready" and participant.enabled:
+            usable = status == "ready" or (status == "guest" and self.cfg.browser.guest)
+            if not usable and participant.enabled:
                 try:
                     self.open_login(provider)
                 except HTTPException:

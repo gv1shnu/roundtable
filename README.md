@@ -18,6 +18,8 @@ talking to itself.
 > The local models are open-weight stand-ins. The hosted Gemini, ChatGPT and Claude
 > can also join through your own web sign-in (off by default). This automates their
 > websites, which their terms may not allow, and your account could be limited or banned.
+> ChatGPT and Gemini can also be tried without signing in: tick **No sign-in** in the
+> sidebar before switching them on. Claude needs an account.
 
 ## Features
 

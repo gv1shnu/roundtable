@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
 class ChatGPTAdapter(SiteAdapter):
     name = "chatgpt"
+    allows_guest = True
     url = "https://chatgpt.com/"
 
     _COMPOSER = [
@@ -79,6 +80,10 @@ class ChatGPTAdapter(SiteAdapter):
     def submit_prompt(self, page: Page, prompt: str) -> int:
         self.check_ready(page)
         prev_count = page.locator(self._ASSISTANT_MSGS).count()
+        # Signed-out visitors are now and then asked to log in; decline and carry on.
+        stay_out = first_visible(page, ["a:has-text('Stay logged out')", "button:has-text('Stay logged out')"])
+        if stay_out:
+            stay_out.click()
         composer = first_visible(page, self._COMPOSER)
         if not composer:
             raise LoginRequiredError(self.name, self.no_composer_message())

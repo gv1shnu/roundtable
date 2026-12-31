@@ -265,6 +265,28 @@ def test_switching_on_a_web_participant(statuses, opens_window, stays_hidden) ->
     assert not statuses
 
 
+@pytest.mark.parametrize("guest, opens_window", [(False, True), (True, False)])
+def test_guest_chat_skips_the_sign_in_window_only_when_allowed(guest, opens_window) -> None:
+    ctrl = create_app(_web("A", mode="conversation")).state.controller
+    ctrl.cfg.browser.guest = guest
+    opened: list[str] = []
+
+    class Site(FakeBrowser):
+        def sign_in_status(self, provider: str) -> str:
+            return "guest"
+
+        def open_login_window(self, provider: str) -> None:
+            opened.append(provider)
+
+    ctrl.browser = Site()
+    ctrl._verify_or_login("A", "claude")
+    assert bool(opened) == opens_window
+
+
+def test_claude_has_no_guest_chat() -> None:
+    assert [a.allows_guest for a in (ChatGPTAdapter(), GeminiAdapter(), ClaudeAdapter())] == [True, True, False]
+
+
 if __name__ == "__main__":
     test_config_loads_browser_participants()
     test_hybrid_conversation_and_query_modes()
