@@ -1,6 +1,7 @@
 """Base classes and shared helpers for browser-automated LLM site adapters."""
 from __future__ import annotations
 
+import re
 import time
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
@@ -133,6 +134,14 @@ def first_visible(page: Page, selectors: list[str]) -> Locator | None:
                 return loc
         except Exception:
             continue
+    return None
+
+
+def named_model(text: str | None, names: tuple[str, ...]) -> str | None:
+    """The first of `names` (longest first where they overlap) that appears as a word in `text`."""
+    for name in names:
+        if re.search(rf"(?<![\w-]){name}(?![\w-])", text or "", re.IGNORECASE):
+            return name
     return None
 
 

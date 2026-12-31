@@ -9,6 +9,7 @@ from .base import (
     SiteAdapter,
     fill_composer,
     first_visible,
+    named_model,
 )
 
 if TYPE_CHECKING:
@@ -33,6 +34,10 @@ class ClaudeAdapter(SiteAdapter):
         "button[aria-label='Stop Response']",
     ]
     _ASSISTANT_MSGS = "[data-is-streaming], .font-claude-response, .font-claude-message"
+    _MODEL_PICKER = [
+        "button[data-testid='model-selector-dropdown']",
+    ]
+    _MODEL_NAMES = ("Opus", "Sonnet", "Haiku", "Fable", "Mythos")
     _LOGIN_MARKERS = [
         "button:has-text('Continue with Google')",
         "input[type='email']",
@@ -82,6 +87,14 @@ class ClaudeAdapter(SiteAdapter):
             return streaming.count() > 0
         except Exception:
             return False
+
+    def reply_model(self, page: Page) -> str | None:
+        # The selected entry in the model picker (e.g. "Sonnet 5.6").
+        picker = first_visible(page, self._MODEL_PICKER)
+        return " ".join(picker.inner_text().split()) if picker else None
+
+    def reply_label(self, model: str | None) -> str | None:
+        return named_model(model, self._MODEL_NAMES)
 
     def extract_latest_reply(self, page: Page, prev_count: int) -> str:
         msgs = page.locator(self._ASSISTANT_MSGS)

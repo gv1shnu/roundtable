@@ -5,6 +5,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from multivoice.browser.adapters.chatgpt import ChatGPTAdapter
+from multivoice.browser.adapters.claude import ClaudeAdapter
+from multivoice.browser.adapters.gemini import GeminiAdapter
 from multivoice.config import Config, ConversationSettings, Participant, load_config
 from multivoice.desktop.server import create_app
 from multivoice.llm import LLMRouter
@@ -186,6 +188,18 @@ def test_chatgpt_reply_is_labelled_with_its_model() -> None:
     assert (tr.turns[-1].speaker, tr.turns[-1].label) == ("ChatGPT", "Luna")
 
 
+def test_gemini_and_claude_labels_come_from_the_model_picker() -> None:
+    gemini = GeminiAdapter().reply_label
+    assert gemini("Hydrogen") == "Hydrogen"
+    assert gemini("3.5 Flash-Lite") == "Flash-Lite"
+    assert gemini("Auto") is None and gemini(None) is None
+
+    claude = ClaudeAdapter().reply_label
+    assert claude("Sonnet 5.6") == "Sonnet"
+    assert claude("Claude Opus 5.6 Extended") == "Opus"
+    assert claude("") is None
+
+
 if __name__ == "__main__":
     test_config_loads_browser_participants()
     test_hybrid_conversation_and_query_modes()
@@ -193,6 +207,7 @@ if __name__ == "__main__":
     test_disabled_participants_receive_no_requests()
     test_query_mode_tabs_receive_every_other_reply()
     test_chatgpt_reply_is_labelled_with_its_model()
+    test_gemini_and_claude_labels_come_from_the_model_picker()
     for mode in ("conversation", "query"):
         test_one_failure_does_not_stop_the_others(mode)
     print("[desktop & browser tests OK]")
