@@ -38,6 +38,7 @@ class ConversationSettings:
     context_turns: int = 20
     max_reply_sentences: int = 4
     temperature: float = 0.8
+    local_timeout_seconds: int = 60  # skip a local model that takes longer; 0 = no limit
 
 
 @dataclass

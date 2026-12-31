@@ -49,7 +49,7 @@ class RoundtableController:
         self.cfg = cfg
         self.say = say
         self._speech = ThreadPoolExecutor(max_workers=1, thread_name_prefix="speech")
-        self.ollama = LLM(cfg.ollama_host)
+        self.ollama = LLM(cfg.ollama_host, cfg.conversation.local_timeout_seconds)
         self.browser = BrowserLLM(cfg.browser)
         self.router = LLMRouter(self.ollama, self.browser)
         self.transcript = Transcript()

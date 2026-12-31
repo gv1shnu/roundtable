@@ -1,8 +1,11 @@
 """Verify hybrid Ollama/browser routing, delta prompting, and desktop API endpoints."""
 from __future__ import annotations
 
+import json
 import tempfile
 import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,7 +17,7 @@ from multivoice.browser.session import wait_for_sign_in
 from multivoice.browser.client import BrowserLLM, _TabState
 from multivoice.config import BrowserSettings, Config, ConversationSettings, Participant, load_config
 from multivoice.desktop.server import SettingsUpdate, create_app
-from multivoice.llm import LLMRouter
+from multivoice.llm import LLM, LLMRouter
 from multivoice.local_models import name_after_models, use_downloaded_models
 from multivoice.orchestrator import Orchestrator
 from multivoice.transcript import Transcript
@@ -338,6 +341,39 @@ def test_query_mode_shows_each_reply_without_waiting_for_the_rest() -> None:
     assert [t.speaker for t in tr.turns] == ["User", "A", "B", "Local"]
 
 
+def test_a_slow_local_model_is_skipped_and_the_others_still_reply() -> None:
+    class Ollama(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            model = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["model"]
+            if model == "slow":
+                time.sleep(1)
+            body = json.dumps({"model": model, "message": {"role": "assistant", "content": "hi"}, "done": True})
+            try:
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(body.encode())
+            except OSError:  # the client has given up
+                pass
+
+        def log_message(self, *args) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Ollama)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        cfg = Config(participants=[Participant(name=n, model=n, persona="") for n in ("slow", "fast")])
+        transcript = Transcript()
+        transcript.add("User", "Topic")
+        llm = LLM(f"http://127.0.0.1:{server.server_port}", timeout=0.3)
+        failed: list[str] = []
+        Orchestrator(cfg, llm, transcript).round(on_error=lambda p, e: failed.append(f"{p.name}: {e}"))
+    finally:
+        server.shutdown()
+
+    assert failed == ["slow: took longer than 0.3 seconds, so it was skipped."]
+    assert [t.speaker for t in transcript.turns] == ["User", "fast"]
+
+
 if __name__ == "__main__":
     test_config_loads_browser_participants()
     test_hybrid_conversation_and_query_modes()
@@ -350,4 +386,5 @@ if __name__ == "__main__":
     test_missing_local_models_are_swapped_for_installed_ones()
     for mode in ("conversation", "query"):
         test_one_failure_does_not_stop_the_others(mode)
+    test_a_slow_local_model_is_skipped_and_the_others_still_reply()
     print("[desktop & browser tests OK]")

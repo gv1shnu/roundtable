@@ -131,7 +131,7 @@ def main() -> int:
 
         return launch_desktop(cfg, say=say, port=args.port)
 
-    ollama_llm = LLM(cfg.ollama_host)
+    ollama_llm = LLM(cfg.ollama_host, cfg.conversation.local_timeout_seconds)
     if uses_ollama:
         available = set(ollama_llm.available_models())
         if not available:
