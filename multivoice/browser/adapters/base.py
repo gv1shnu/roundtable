@@ -41,6 +41,7 @@ class SiteAdapter(ABC):
 
     name: str
     url: str
+    allows_guest = False  # the site lets signed-out visitors chat
 
     @abstractmethod
     def check_ready(self, page: Page) -> None:
@@ -75,6 +76,9 @@ class SiteAdapter(ABC):
         if not url.startswith(self.url_origin) or "/login" in url or "/auth/" in url:
             return False
         return first_visible(page, self._COMPOSER) is not None and first_visible(page, self._SIGNED_OUT) is None
+
+    def has_chat_box(self, page: Page) -> bool:
+        return page.url.lower().startswith(self.url_origin) and first_visible(page, self._COMPOSER) is not None
 
     @property
     def url_origin(self) -> str:

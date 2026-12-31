@@ -171,14 +171,17 @@ class BrowserLLM:
         return self.session.run(_run_batch)
 
     def sign_in_status(self, provider: str) -> str:
-        """"ready", "signed_out", or "challenge" (the site wants a human check)."""
+        """"ready", "guest" (signed out but able to chat), "signed_out",
+        or "challenge" (the site wants a human check)."""
         adapter = get_adapter(provider)
 
         def _check() -> str:
             page = self.session.get_page(f"__auth_check__:{provider}")
             try:
                 adapter.start_new_chat(page)
-                return "ready" if adapter.is_signed_in(page) else "signed_out"
+                if adapter.is_signed_in(page):
+                    return "ready"
+                return "guest" if adapter.allows_guest and adapter.has_chat_box(page) else "signed_out"
             except ChallengeRequiredError:
                 return "challenge"
             except BrowserAutomationError:

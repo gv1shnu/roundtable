@@ -426,6 +426,10 @@
           <span>Show browser window</span>
           <input type="checkbox" id="showBrowserInput" />
         </div>
+        <div class="setting-row">
+          <span>No sign-in (ChatGPT, Gemini)</span>
+          <input type="checkbox" id="guestInput" />
+        </div>
       </div>
     </aside>
 
@@ -568,6 +572,7 @@
       document.getElementById("maxSentencesInput").value = state.conversation.max_reply_sentences;
       document.getElementById("tempInput").value = state.conversation.temperature;
       document.getElementById("showBrowserInput").checked = !state.browser.headless;
+      document.getElementById("guestInput").checked = state.browser.guest;
     }
 
     function appendTurn(turn) {
@@ -686,6 +691,10 @@
 
     document.getElementById("showBrowserInput").addEventListener("change", e => {
       api("/api/settings", { headless: !e.target.checked }).catch(err => showError(err.message));
+    });
+
+    document.getElementById("guestInput").addEventListener("change", e => {
+      api("/api/settings", { guest: e.target.checked }).catch(err => showError(err.message));
     });
 
     const es = new EventSource("/api/events");
