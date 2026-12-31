@@ -415,6 +415,10 @@
 
       <div>
         <div class="section-title">Round Settings</div>
+        <label class="setting-row" id="randomOrderRow">
+          <span>Shuffle speaking order</span>
+          <input type="checkbox" id="randomOrderInput" checked />
+        </label>
         <div class="setting-row">
           <span>Auto rounds</span>
           <input type="number" id="autoRoundsInput" min="1" max="10" value="1" />
@@ -569,6 +573,8 @@
       document.getElementById("modeHint").textContent = isQuery
         ? "Simultaneous: every model answers at once, blind to the others. Replies show as they finish."
         : "Live debate: each model sees earlier replies in the same round.";
+      document.getElementById("randomOrderRow").style.display = isQuery ? "none" : "";
+      document.getElementById("randomOrderInput").checked = state.conversation.random_order;
       document.getElementById("autoRoundsInput").value = state.conversation.auto_rounds;
       document.getElementById("maxSentencesInput").value = state.conversation.max_reply_sentences;
       document.getElementById("tempInput").value = state.conversation.temperature;
@@ -677,6 +683,9 @@
     });
     document.getElementById("modeQuery").addEventListener("click", () => {
       api("/api/settings", { context_mode: "query" }).catch(e => showError(e.message));
+    });
+    document.getElementById("randomOrderInput").addEventListener("change", e => {
+      api("/api/settings", { random_order: e.target.checked }).catch(err => showError(err.message));
     });
     document.getElementById("autoRoundsInput").addEventListener("change", e => {
       api("/api/settings", { auto_rounds: Number(e.target.value) }).catch(err => showError(err.message));

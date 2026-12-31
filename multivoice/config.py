@@ -34,6 +34,7 @@ class ConversationSettings:
     # "query":        all agents answer the same frozen state independently;
     #                 their replies are only revealed to everyone next round.
     context_mode: str = "conversation"
+    random_order: bool = True  # conversation mode: shuffle who speaks when, each round
     auto_rounds: int = 1
     context_turns: int = 20
     max_reply_sentences: int = 4

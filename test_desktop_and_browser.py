@@ -69,7 +69,8 @@ def test_hybrid_conversation_and_query_modes() -> None:
             Participant(name="Gemini", model="gemini.google.com", persona="gem", backend="browser", provider="gemini"),
             Participant(name="Claude", model="claude.ai", persona="cld", backend="browser", provider="claude"),
         ],
-        conversation=ConversationSettings(context_mode="conversation"),
+        # The hand-off checks below depend on the listed order.
+        conversation=ConversationSettings(context_mode="conversation", random_order=False),
     )
     ollama = FakeOllama()
     browser = FakeBrowser()
@@ -139,7 +140,7 @@ def _web(*names: str, mode: str) -> Config:
         participants=[
             Participant(name=n, model=n, persona=n, backend="browser", provider="claude") for n in names
         ],
-        conversation=ConversationSettings(context_mode=mode),
+        conversation=ConversationSettings(context_mode=mode, random_order=False),
     )
 
 
@@ -338,11 +339,32 @@ def test_query_mode_shows_each_reply_without_waiting_for_the_rest() -> None:
     assert [t.speaker for t in tr.turns] == ["User", "A", "B", "Local"]
 
 
+def test_conversation_order_is_shuffled_each_round_without_back_to_back_turns() -> None:
+    cfg = Config(participants=[Participant(name=n, model=n, persona="") for n in "ABC"])
+    transcript = Transcript()
+    transcript.add("User", "Topic")
+    orch = Orchestrator(cfg, FakeOllama(), transcript)
+    orders = []
+    for _ in range(30):
+        orch.round()
+        orders.append(tuple(t.speaker for t in transcript.turns[-3:]))
+
+    assert all(sorted(o) == ["A", "B", "C"] for o in orders)
+    assert len(set(orders)) > 1
+    speakers = [t.speaker for t in transcript.turns]
+    assert all(a != b for a, b in zip(speakers, speakers[1:]))
+
+    cfg.conversation.random_order = False
+    orch.round()
+    assert [t.speaker for t in transcript.turns[-3:]] == ["A", "B", "C"]
+
+
 if __name__ == "__main__":
     test_config_loads_browser_participants()
     test_hybrid_conversation_and_query_modes()
     test_desktop_api()
     test_disabled_participants_receive_no_requests()
+    test_conversation_order_is_shuffled_each_round_without_back_to_back_turns()
     test_query_mode_tabs_receive_every_other_reply()
     test_chatgpt_reply_is_labelled_with_its_model()
     test_gemini_and_claude_labels_come_from_the_model_picker()
