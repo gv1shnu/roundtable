@@ -112,6 +112,9 @@ Everything lives in [`config.yaml`](config.yaml).
 
 ### Participants
 
+Local participants are shown by their model's family name (Gemma, Llama, Qwen),
+whatever `name` says.
+
 ```yaml
 participants:
   - name: "Gemmini"

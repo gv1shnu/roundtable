@@ -9,9 +9,9 @@ from multivoice.browser.adapters.claude import ClaudeAdapter
 from multivoice.browser.adapters.gemini import GeminiAdapter
 from multivoice.browser.session import wait_for_sign_in
 from multivoice.config import Config, ConversationSettings, Participant, load_config
-from multivoice.desktop.server import create_app
+from multivoice.desktop.server import SettingsUpdate, create_app
 from multivoice.llm import LLMRouter
-from multivoice.local_models import use_downloaded_models
+from multivoice.local_models import name_after_models, use_downloaded_models
 from multivoice.orchestrator import Orchestrator
 from multivoice.transcript import Transcript
 
@@ -285,6 +285,25 @@ def test_guest_chat_skips_the_sign_in_window_only_when_allowed(guest, opens_wind
 
 def test_claude_has_no_guest_chat() -> None:
     assert [a.allows_guest for a in (ChatGPTAdapter(), GeminiAdapter(), ClaudeAdapter())] == [True, True, False]
+
+
+def test_local_participants_are_named_after_their_model() -> None:
+    cfg = Config(participants=[
+        Participant(name=n, model=m, persona=f"You are {n}, careful.")
+        for n, m in (("Gemmini", "gemma4:12b"), ("Claudia", "qwen3.5:9b"),
+                     ("Chatsby", "hf.co/unsloth/Qwen3.5-4B-GGUF:Q4_K_M"), ("D", "phi4-mini:3.8b"))
+    ])
+    name_after_models(cfg)
+    assert [p.name for p in cfg.participants] == ["Gemma", "Qwen", "Qwen 2", "Phi"]
+    assert cfg.participants[2].persona == "You are Qwen 2, careful."
+    name_after_models(cfg)  # naming again changes nothing
+    assert cfg.participants[2].persona == "You are Qwen 2, careful."
+
+    ctrl = create_app(cfg).state.controller
+    ctrl.ollama.available_models = lambda: ["llama3.1:8b"]
+    state = ctrl.update_settings(SettingsUpdate(models={"Gemma": "llama3.1:8b"}))
+    assert state["participants"][0]["name"] == "Llama"
+    assert cfg.participants[0].persona == "You are Llama, careful."
 
 
 if __name__ == "__main__":

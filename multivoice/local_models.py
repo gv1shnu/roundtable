@@ -54,3 +54,30 @@ def use_downloaded_models(cfg: Config, installed: list[str]) -> list[str]:
                 notes.append(f"{p.name}: {p.model} isn't downloaded, using {found}")
             p.model = found
     return notes
+
+
+# Family names that aren't just the first letter capitalised.
+_FAMILY_NAMES = {"smollm": "SmolLM", "olmo": "OLMo", "deepseek": "DeepSeek", "gpt-oss": "GPT-OSS"}
+
+
+def family_name(model: str) -> str:
+    """What to call a model, without its version: "gemma3:12b" is "Gemma"."""
+    base = model.lower().split("/")[-1]
+    family = re.match(r"gpt-oss|[a-z]*", base).group() or base
+    return _FAMILY_NAMES.get(family, family.capitalize())
+
+
+def name_after_models(cfg: Config) -> None:
+    """Name each local participant after its model, in the list, the chat and its persona."""
+    taken = {p.name for p in cfg.participants if p.backend != "ollama"}
+    for p in cfg.participants:
+        if p.backend != "ollama":
+            continue
+        base = name = family_name(p.model)
+        number = 1
+        while name in taken:
+            number += 1
+            name = f"{base} {number}"
+        taken.add(name)
+        p.persona = re.sub(rf"\b{re.escape(p.name)}(?! \d)\b", name, p.persona)
+        p.name = name

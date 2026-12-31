@@ -9,9 +9,11 @@ sys.path.insert(0, str(root))
 os.chdir(root)
 
 from multivoice.config import load_config  # noqa: E402
+from multivoice.local_models import name_after_models  # noqa: E402
 from multivoice.voices import READY, use_installed  # noqa: E402
 
 cfg = load_config("config.yaml")
+name_after_models(cfg)  # the app shows local participants by model family
 active = [p for p in cfg.participants if p.enabled]
 print("Models:", [p.model for p in active])
 assert READY.exists()
