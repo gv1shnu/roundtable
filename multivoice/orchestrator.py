@@ -64,7 +64,8 @@ class Orchestrator:
             f"{me.persona}\n\n"
             f"You are {me.name}, one voice in a live group conversation with "
             f"{others_str}, and a human called User. Stay fully in character. "
-            f"React to what others have said so far — agree, build, or push back. "
+            f"React to what others have actually said — agree, build, or push back. "
+            f"Never refer to anything that isn't in the conversation. "
             f"Reply ONLY with your own next contribution, in the first person, "
             f"with no name prefix and no stage directions. "
             f"Keep it to at most {self.cfg.conversation.max_reply_sentences} sentences."
@@ -72,6 +73,11 @@ class Orchestrator:
 
     def _prompt_from(self, history: str, me: Participant) -> str:
         body = history if history else "(nothing said yet — you are opening.)"
+        if history and all(t.speaker == "User" for t in self.transcript.turns):
+            body += (
+                "\n\n(You are the first to reply. Answer the User directly, and don't "
+                "mention what anyone else has said or might say.)"
+            )
         return f"Conversation so far:\n{body}\n\nYour turn, {me.name}:"
 
     def _delta_prompt(self, me: Participant, limit: int | None = None) -> str | None:

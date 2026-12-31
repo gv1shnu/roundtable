@@ -342,6 +342,21 @@ def test_query_mode_shows_each_reply_without_waiting_for_the_rest() -> None:
     assert [t.speaker for t in tr.turns] == ["User", "A", "B", "Local"]
 
 
+def test_only_the_first_speaker_is_told_nobody_else_has_replied() -> None:
+    class Recorder(FakeOllama):
+        def generate(self, model, system, prompt, temperature=0.8) -> str:
+            self.calls.append((model, prompt))
+            return "ok"
+
+    llm = Recorder()
+    cfg = Config(participants=[Participant(name=n, model=n, persona="") for n in "AB"])
+    transcript = Transcript()
+    transcript.add("User", "Topic")
+    Orchestrator(cfg, llm, transcript).round()
+
+    assert ["first to reply" in prompt for _, prompt in llm.calls] == [True, False]
+
+
 def test_a_slow_local_model_is_skipped_and_the_others_still_reply() -> None:
     class Ollama(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
@@ -408,5 +423,8 @@ if __name__ == "__main__":
     test_missing_local_models_are_swapped_for_installed_ones()
     for mode in ("conversation", "query"):
         test_one_failure_does_not_stop_the_others(mode)
+    test_only_the_first_speaker_is_told_nobody_else_has_replied()
+
+
     test_a_slow_local_model_is_skipped_and_the_others_still_reply()
     print("[desktop & browser tests OK]")
