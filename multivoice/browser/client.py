@@ -6,13 +6,14 @@ from dataclasses import dataclass
 
 from ..config import BrowserSettings, Participant
 from .adapters import get_adapter
-from .adapters.base import BrowserAutomationError, ChallengeRequiredError
+from .adapters.base import BrowserAutomationError, ChallengeRequiredError, LoginRequiredError
 from .session import BrowserSession
 
 
 @dataclass
 class _TabState:
     initialized: bool = False
+    url: str | None = None  # the chat's own address, to come back to it
 
 
 class BrowserLLM:
@@ -39,6 +40,18 @@ class BrowserLLM:
             return f"{system}\n\n{prompt}"
         return delta_prompt if delta_prompt else prompt
 
+    def _open_chat(self, page, adapter, state: _TabState) -> None:
+        """Keep using one chat per participant, even if its tab or browser was closed."""
+        if state.initialized and page.url == "about:blank":
+            # A chat without its own address (signed out) can't be reopened.
+            saved = state.url and state.url.rstrip("/") != adapter.url.rstrip("/")
+            try:
+                state.initialized = bool(saved) and adapter.reopen_chat(page, state.url)
+            except LoginRequiredError:
+                state.initialized = False
+        if not state.initialized:
+            adapter.start_new_chat(page)
+
     def reply_info(self, name: str) -> tuple[str | None, str | None]:
         """(chat label, model id) for the last reply from participant `name`."""
         return self._reply_info.get(name, (None, None))
@@ -64,8 +77,7 @@ class BrowserLLM:
         def _run() -> str:
             state = self._tabs.setdefault(key, _TabState())
             page = self.session.get_page(key)
-            if not state.initialized:
-                adapter.start_new_chat(page)
+            self._open_chat(page, adapter, state)
             turn_prompt = self._build_turn_prompt(state, system, prompt, delta_prompt)
             prev_count = adapter.submit_prompt(page, turn_prompt)
             reply = adapter.wait_for_reply(
@@ -74,7 +86,7 @@ class BrowserLLM:
                 timeout_seconds=self.settings.timeout_seconds,
                 poll_interval_ms=self.settings.poll_interval_ms,
             )
-            state.initialized = True
+            state.initialized, state.url = True, page.url
             self._note_model(participant.name, adapter, page)
             return reply
 
@@ -101,8 +113,7 @@ class BrowserLLM:
                     key = self._tab_key(participant)
                     state = self._tabs.setdefault(key, _TabState())
                     page = self.session.get_page(key)
-                    if not state.initialized:
-                        adapter.start_new_chat(page)
+                    self._open_chat(page, adapter, state)
                     turn_prompt = self._build_turn_prompt(state, system, prompt, delta_prompt)
                     prev_count = adapter.submit_prompt(page, turn_prompt)
                 except Exception as e:  # noqa: BLE001
@@ -159,7 +170,7 @@ class BrowserLLM:
                 if item["name"] in results:
                     continue
                 if item["last_text"]:
-                    item["state"].initialized = True
+                    item["state"].initialized, item["state"].url = True, item["page"].url
                     results[item["name"]] = item["last_text"]
                     self._note_model(item["name"], item["adapter"], item["page"])
                 else:
@@ -196,7 +207,6 @@ class BrowserLLM:
         return self.session.run(_check)
 
     def open_login_window(self, provider: str | None = None) -> None:
-        self._tabs.clear()
         self.session.open_login_window(provider)
 
     def reset_session(self) -> None:
@@ -207,5 +217,4 @@ class BrowserLLM:
             pass
 
     def close(self) -> None:
-        self._tabs.clear()
         self.session.close()

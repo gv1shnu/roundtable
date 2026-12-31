@@ -1,6 +1,8 @@
 """Verify hybrid Ollama/browser routing, delta prompting, and desktop API endpoints."""
 from __future__ import annotations
 
+import tempfile
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -8,7 +10,8 @@ from multivoice.browser.adapters.chatgpt import ChatGPTAdapter
 from multivoice.browser.adapters.claude import ClaudeAdapter
 from multivoice.browser.adapters.gemini import GeminiAdapter
 from multivoice.browser.session import wait_for_sign_in
-from multivoice.config import Config, ConversationSettings, Participant, load_config
+from multivoice.browser.client import BrowserLLM, _TabState
+from multivoice.config import BrowserSettings, Config, ConversationSettings, Participant, load_config
 from multivoice.desktop.server import SettingsUpdate, create_app
 from multivoice.llm import LLMRouter
 from multivoice.local_models import name_after_models, use_downloaded_models
@@ -304,6 +307,29 @@ def test_local_participants_are_named_after_their_model() -> None:
     state = ctrl.update_settings(SettingsUpdate(models={"Gemma": "llama3.1:8b"}))
     assert state["participants"][0]["name"] == "Llama"
     assert cfg.participants[0].persona == "You are Llama, careful."
+
+
+def test_a_participant_keeps_one_chat() -> None:
+    class Tab:
+        url = "about:blank"
+
+    class Site:
+        url = "https://chatgpt.com/"
+        calls: list[str] = []
+
+        def start_new_chat(self, page) -> None:
+            self.calls.append("new")
+
+        def reopen_chat(self, page, url: str) -> bool:
+            self.calls.append(url)
+            return True
+
+    llm = BrowserLLM(BrowserSettings(profile_dir=tempfile.mkdtemp()))
+    for url, expected in (("https://chatgpt.com/c/abc", "https://chatgpt.com/c/abc"), (Site.url, "new")):
+        Site.calls.clear()
+        llm._open_chat(Tab(), Site(), _TabState(initialized=True, url=url))
+        assert Site.calls == [expected]
+    llm.close()
 
 
 if __name__ == "__main__":

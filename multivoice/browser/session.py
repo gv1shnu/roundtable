@@ -62,7 +62,8 @@ class BrowserSession:
 
         if BROWSERS.exists():
             os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(BROWSERS)
-        self._pw = sync_playwright().start()
+        if self._pw is None:
+            self._pw = sync_playwright().start()
         use_headless = self.settings.headless if headless is None else headless
         launch_kwargs: dict = {
             "user_data_dir": str(self.profile_dir),
@@ -72,16 +73,25 @@ class BrowserSession:
         }
         if self.settings.channel:
             try:
-                self._context = self._pw.chromium.launch_persistent_context(
+                return self._keep(self._pw.chromium.launch_persistent_context(
                     channel=self.settings.channel, **launch_kwargs
-                )
-                return self._context
+                ))
             except Exception:
                 # Fall back to Playwright's bundled Chromium if Chrome isn't installed.
                 pass
 
-        self._context = self._pw.chromium.launch_persistent_context(**launch_kwargs)
-        return self._context
+        return self._keep(self._pw.chromium.launch_persistent_context(**launch_kwargs))
+
+    def _keep(self, context: BrowserContext) -> BrowserContext:
+        # If the person closes the browser window, open a fresh one next time.
+        def _closed(_) -> None:
+            if self._context is context:
+                self._context = None
+                self._pages.clear()
+
+        context.on("close", _closed)
+        self._context = context
+        return context
 
     def get_page(self, key: str) -> Page:
         """Return an existing tab for `key` or open a new one."""
