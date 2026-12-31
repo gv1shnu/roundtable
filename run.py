@@ -22,6 +22,7 @@ except (AttributeError, ValueError):
 
 from multivoice.config import load_config
 from multivoice.llm import LLM, LLMRouter
+from multivoice.local_models import use_downloaded_models
 from multivoice.orchestrator import Orchestrator
 from multivoice.server import ensure_running
 from multivoice.transcript import Transcript
@@ -103,7 +104,7 @@ def main() -> int:
         provider = None if args.login == "all" else args.login
         print("Web participants are automated on your own account. The providers' terms may")
         print("not allow this, and your account could be limited or banned.")
-        print("Opening browser window for sign-in. Close the window when finished...")
+        print("Opening browser window for sign-in. It closes once you are signed in...")
         browser = BrowserLLM(cfg.browser)
         try:
             browser.open_login_window(provider)
@@ -114,6 +115,8 @@ def main() -> int:
     uses_ollama = any(p.enabled and p.backend == "ollama" for p in cfg.participants)
     if uses_ollama:
         ensure_running(cfg.ollama_host)
+        for note in use_downloaded_models(cfg, LLM(cfg.ollama_host).available_models()):
+            print(f"[info] {note}")
 
     say = build_speaker(cfg)
 

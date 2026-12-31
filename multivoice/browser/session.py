@@ -16,6 +16,29 @@ if TYPE_CHECKING:
 T = TypeVar("T")
 
 
+def wait_for_sign_in(ctx, tabs, poll_ms: int = 500, settle: int = 6) -> None:
+    """Return once every (adapter, page) is signed in or closed.
+
+    A page must look signed in `settle` polls in a row, because a site can draw its
+    chat box before its sign-in button.
+    """
+    streak = [0] * len(tabs)
+    while True:
+        waiting = False
+        for i, (adapter, page) in enumerate(tabs):
+            if page.is_closed() or streak[i] >= settle:
+                continue
+            try:
+                streak[i] = streak[i] + 1 if adapter.is_signed_in(page) else 0
+            except Exception:  # the page is between two addresses
+                streak[i] = 0
+            waiting = waiting or streak[i] < settle
+        open_pages = [p for p in ctx.pages if not p.is_closed()]
+        if not waiting or not open_pages:
+            return
+        open_pages[0].wait_for_timeout(poll_ms)
+
+
 class BrowserSession:
     """Runs Playwright sync_api on a dedicated actor thread with a persistent profile."""
 
@@ -101,12 +124,8 @@ class BrowserSession:
             pass
 
     def open_login_window(self, provider: str | None = None) -> None:
-        """Open a visible browser window for manual sign-in and wait until closed."""
-        urls = (
-            [get_adapter(provider).url]
-            if provider
-            else [get_adapter(p).url for p in ("gemini", "chatgpt", "claude")]
-        )
+        """Open a visible browser window for manual sign-in; it closes itself once signed in."""
+        adapters = [get_adapter(p) for p in ([provider] if provider else ("gemini", "chatgpt", "claude"))]
 
         def _login():
             # Close any headless context first so user_data_dir is unlocked.
@@ -119,16 +138,15 @@ class BrowserSession:
                 self._pw = None
 
             ctx = self._ensure_context(headless=False)
-            first_page = ctx.pages[0] if ctx.pages else ctx.new_page()
-            first_page.goto(urls[0], wait_until="domcontentloaded")
-            for extra_url in urls[1:]:
-                p = ctx.new_page()
-                p.goto(extra_url, wait_until="domcontentloaded")
+            tabs = []
+            for i, adapter in enumerate(adapters):
+                page = ctx.pages[0] if i == 0 and ctx.pages else ctx.new_page()
+                page.goto(adapter.url, wait_until="domcontentloaded")
+                tabs.append((adapter, page))
 
-            # Block until the user closes the browser window after signing in.
+            # Wait until every site is signed in, or the user closes the window.
             try:
-                while ctx.pages and any(not p.is_closed() for p in ctx.pages):
-                    ctx.pages[0].wait_for_timeout(500)
+                wait_for_sign_in(ctx, tabs)
             except Exception:
                 pass
             finally:
