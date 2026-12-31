@@ -3,7 +3,8 @@
 Two context modes (set `conversation.context_mode` in config.yaml):
 
   conversation — sequential. Each agent's prompt includes the earlier agents'
-                 replies from THIS round, so they react in real time.
+                 replies from THIS round, so they react in real time. The
+                 speaking order is shuffled each round (`random_order`).
   query        — simultaneous. Every agent answers the same frozen transcript
                  (as it stood at the start of the round) with no view of this
                  round's other answers. They all work at once and each reply is
@@ -13,6 +14,7 @@ Two context modes (set `conversation.context_mode` in config.yaml):
 from __future__ import annotations
 
 import queue
+import random
 import threading
 
 from .config import Config, Participant
@@ -35,6 +37,16 @@ class Orchestrator:
     def active_participants(self) -> list[Participant]:
         return [p for p in self.cfg.participants if p.enabled]
 
+    def _speaking_order(self) -> list[Participant]:
+        order = self.active_participants()
+        if not self.cfg.conversation.random_order or len(order) < 2:
+            return order
+        random.shuffle(order)
+        # Nobody speaks twice in a row where one round meets the next.
+        if self.transcript.turns and self.transcript.turns[-1].speaker == order[0].name:
+            order.append(order.pop(0))
+        return order
+
     def reset_session(self) -> None:
         self._cursor.clear()
         if hasattr(self.llm, "reset_session"):
@@ -52,7 +64,8 @@ class Orchestrator:
             f"{me.persona}\n\n"
             f"You are {me.name}, one voice in a live group conversation with "
             f"{others_str}, and a human called User. Stay fully in character. "
-            f"React to what others have said so far — agree, build, or push back. "
+            f"React to what others have actually said — agree, build, or push back. "
+            f"Never refer to anything that isn't in the conversation. "
             f"Reply ONLY with your own next contribution, in the first person, "
             f"with no name prefix and no stage directions. "
             f"Keep it to at most {self.cfg.conversation.max_reply_sentences} sentences."
@@ -60,6 +73,11 @@ class Orchestrator:
 
     def _prompt_from(self, history: str, me: Participant) -> str:
         body = history if history else "(nothing said yet — you are opening.)"
+        if history and all(t.speaker == "User" for t in self.transcript.turns):
+            body += (
+                "\n\n(You are the first to reply. Answer the User directly, and don't "
+                "mention what anyone else has said or might say.)"
+            )
         return f"Conversation so far:\n{body}\n\nYour turn, {me.name}:"
 
     def _delta_prompt(self, me: Participant, limit: int | None = None) -> str | None:
@@ -119,7 +137,7 @@ class Orchestrator:
             self._round_conversation(on_reply, on_thinking, on_error)
 
     def _round_conversation(self, on_reply=None, on_thinking=None, on_error=None) -> None:
-        for participant in self.active_participants():
+        for participant in self._speaking_order():
             if on_thinking:
                 on_thinking(participant)
             try:

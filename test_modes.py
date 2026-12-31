@@ -17,6 +17,7 @@ class StubLLM:
 def run(mode):
     cfg = load_config("config.yaml")
     cfg.conversation.context_mode = mode
+    cfg.conversation.random_order = False  # so "2nd agent" means the 2nd listed
     llm = StubLLM()
     tr = Transcript()
     tr.add("User", "Opening topic.")

@@ -1,8 +1,11 @@
 """Verify hybrid Ollama/browser routing, delta prompting, and desktop API endpoints."""
 from __future__ import annotations
 
+import json
 import tempfile
 import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,7 +17,7 @@ from multivoice.browser.session import wait_for_sign_in
 from multivoice.browser.client import BrowserLLM, _TabState
 from multivoice.config import BrowserSettings, Config, ConversationSettings, Participant, load_config
 from multivoice.desktop.server import SettingsUpdate, create_app
-from multivoice.llm import LLMRouter
+from multivoice.llm import LLM, LLMRouter
 from multivoice.local_models import name_after_models, use_downloaded_models
 from multivoice.orchestrator import Orchestrator
 from multivoice.transcript import Transcript
@@ -69,7 +72,8 @@ def test_hybrid_conversation_and_query_modes() -> None:
             Participant(name="Gemini", model="gemini.google.com", persona="gem", backend="browser", provider="gemini"),
             Participant(name="Claude", model="claude.ai", persona="cld", backend="browser", provider="claude"),
         ],
-        conversation=ConversationSettings(context_mode="conversation"),
+        # The hand-off checks below depend on the listed order.
+        conversation=ConversationSettings(context_mode="conversation", random_order=False),
     )
     ollama = FakeOllama()
     browser = FakeBrowser()
@@ -139,7 +143,7 @@ def _web(*names: str, mode: str) -> Config:
         participants=[
             Participant(name=n, model=n, persona=n, backend="browser", provider="claude") for n in names
         ],
-        conversation=ConversationSettings(context_mode=mode),
+        conversation=ConversationSettings(context_mode=mode, random_order=False),
     )
 
 
@@ -338,11 +342,80 @@ def test_query_mode_shows_each_reply_without_waiting_for_the_rest() -> None:
     assert [t.speaker for t in tr.turns] == ["User", "A", "B", "Local"]
 
 
+def test_only_the_first_speaker_is_told_nobody_else_has_replied() -> None:
+    class Recorder(FakeOllama):
+        def generate(self, model, system, prompt, temperature=0.8) -> str:
+            self.calls.append((model, prompt))
+            return "ok"
+
+    llm = Recorder()
+    cfg = Config(participants=[Participant(name=n, model=n, persona="") for n in "AB"])
+    transcript = Transcript()
+    transcript.add("User", "Topic")
+    Orchestrator(cfg, llm, transcript).round()
+
+    assert ["first to reply" in prompt for _, prompt in llm.calls] == [True, False]
+
+
+def test_a_slow_local_model_is_skipped_and_the_others_still_reply() -> None:
+    class Ollama(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            model = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["model"]
+            if model == "slow":
+                time.sleep(1)
+            body = json.dumps({"model": model, "message": {"role": "assistant", "content": "hi"}, "done": True})
+            try:
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(body.encode())
+            except OSError:  # the client has given up
+                pass
+
+        def log_message(self, *args) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Ollama)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        cfg = Config(participants=[Participant(name=n, model=n, persona="") for n in ("slow", "fast")])
+        transcript = Transcript()
+        transcript.add("User", "Topic")
+        llm = LLM(f"http://127.0.0.1:{server.server_port}", timeout=0.3)
+        failed: list[str] = []
+        Orchestrator(cfg, llm, transcript).round(on_error=lambda p, e: failed.append(f"{p.name}: {e}"))
+    finally:
+        server.shutdown()
+
+    assert failed == ["slow: took longer than 0.3 seconds, so it was skipped."]
+    assert [t.speaker for t in transcript.turns] == ["User", "fast"]
+
+
+def test_conversation_order_is_shuffled_each_round_without_back_to_back_turns() -> None:
+    cfg = Config(participants=[Participant(name=n, model=n, persona="") for n in "ABC"])
+    transcript = Transcript()
+    transcript.add("User", "Topic")
+    orch = Orchestrator(cfg, FakeOllama(), transcript)
+    orders = []
+    for _ in range(30):
+        orch.round()
+        orders.append(tuple(t.speaker for t in transcript.turns[-3:]))
+
+    assert all(sorted(o) == ["A", "B", "C"] for o in orders)
+    assert len(set(orders)) > 1
+    speakers = [t.speaker for t in transcript.turns]
+    assert all(a != b for a, b in zip(speakers, speakers[1:]))
+
+    cfg.conversation.random_order = False
+    orch.round()
+    assert [t.speaker for t in transcript.turns[-3:]] == ["A", "B", "C"]
+
+
 if __name__ == "__main__":
     test_config_loads_browser_participants()
     test_hybrid_conversation_and_query_modes()
     test_desktop_api()
     test_disabled_participants_receive_no_requests()
+    test_conversation_order_is_shuffled_each_round_without_back_to_back_turns()
     test_query_mode_tabs_receive_every_other_reply()
     test_chatgpt_reply_is_labelled_with_its_model()
     test_gemini_and_claude_labels_come_from_the_model_picker()
@@ -350,4 +423,8 @@ if __name__ == "__main__":
     test_missing_local_models_are_swapped_for_installed_ones()
     for mode in ("conversation", "query"):
         test_one_failure_does_not_stop_the_others(mode)
+    test_only_the_first_speaker_is_told_nobody_else_has_replied()
+
+
+    test_a_slow_local_model_is_skipped_and_the_others_still_reply()
     print("[desktop & browser tests OK]")

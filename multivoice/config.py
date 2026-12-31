@@ -34,10 +34,12 @@ class ConversationSettings:
     # "query":        all agents answer the same frozen state independently;
     #                 their replies are only revealed to everyone next round.
     context_mode: str = "conversation"
+    random_order: bool = True  # conversation mode: shuffle who speaks when, each round
     auto_rounds: int = 1
     context_turns: int = 20
     max_reply_sentences: int = 4
     temperature: float = 0.8
+    local_timeout_seconds: int = 120  # skip a local model that takes longer; 0 = no limit
 
 
 @dataclass

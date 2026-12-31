@@ -133,9 +133,13 @@ conversation:
 ```
 
 - `conversation` — within a round, each model sees the earlier models' replies
-  and reacts to them. A live debate.
+  and reacts to them. A live debate. Who speaks when is shuffled each round; set
+  `random_order: false` to keep the order listed in `participants`.
 - `query` — every model answers the same frozen state independently; each reply
   shows as soon as it is ready, but the others only see it from the next round.
+
+A local model that takes more than two minutes to reply is skipped for that turn.
+Change the limit with `local_timeout_seconds` under `conversation` (0 turns it off).
 
 ### Voice
 
