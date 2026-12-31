@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from ..browser import BrowserAutomationError, BrowserLLM
 from ..config import Config
 from ..llm import LLM, LLMRouter
+from ..local_models import chat_models
 from ..orchestrator import Orchestrator
 from ..transcript import Transcript
 
@@ -29,6 +30,7 @@ class SettingsUpdate(BaseModel):
     temperature: float | None = None
     headless: bool | None = None
     participants: dict[str, bool] | None = None
+    models: dict[str, str] | None = None
 
 
 class MessageRequest(BaseModel):
@@ -94,7 +96,7 @@ class RoundtableController:
             "running": self.running,
             "login_active": self.login_active,
             "thinking": list(self.thinking),
-            "ollama_models": self.ollama.available_models(),
+            "ollama_models": sorted(chat_models(self.ollama.available_models())),
         }
 
     def update_settings(self, req: SettingsUpdate) -> dict[str, Any]:
@@ -110,6 +112,11 @@ class RoundtableController:
             self.cfg.browser.headless = req.headless
             if not self.running:
                 self.browser.close()
+        if req.models:
+            installed = self.ollama.available_models()
+            for p in self.cfg.participants:
+                if p.backend == "ollama" and req.models.get(p.name) in installed:
+                    p.model = req.models[p.name]
         if req.participants:
             newly_enabled_browser = []
             for p in self.cfg.participants:

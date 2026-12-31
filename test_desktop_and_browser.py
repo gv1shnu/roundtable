@@ -11,6 +11,7 @@ from multivoice.browser.session import wait_for_sign_in
 from multivoice.config import Config, ConversationSettings, Participant, load_config
 from multivoice.desktop.server import create_app
 from multivoice.llm import LLMRouter
+from multivoice.local_models import use_downloaded_models
 from multivoice.orchestrator import Orchestrator
 from multivoice.transcript import Transcript
 
@@ -223,6 +224,20 @@ def test_sign_in_window_waits_until_every_site_is_signed_in() -> None:
     assert [p.polls for p in pages] == [3, 13]
 
 
+def test_missing_local_models_are_swapped_for_installed_ones() -> None:
+    installed = [
+        "hf.co/unsloth/gemma-4-12b-it-GGUF:Q4_K_M", "gemma4:e2b", "gemma4:12b", "gemma3:27b",
+        "gemma3:27b-fiction", "qwen2.5vl:32b", "qwen2.5-coder:32b", "qwen3.5:9b", "qwen3.8:27b",
+        "llama3.1:8b", "nomic-embed-text:latest",
+    ]
+    cfg = Config(participants=[
+        Participant(name=n, model=m, persona=n)
+        for n, m in (("A", "gemma3:12b"), ("B", "llama3.1:8b"), ("C", "qwen3.6:latest"), ("D", "mistral:7b"))
+    ])
+    assert len(use_downloaded_models(cfg, installed)) == 2
+    assert [p.model for p in cfg.participants] == ["gemma4:12b", "llama3.1:8b", "qwen3.8:27b", "mistral:7b"]
+
+
 if __name__ == "__main__":
     test_config_loads_browser_participants()
     test_hybrid_conversation_and_query_modes()
@@ -232,6 +247,7 @@ if __name__ == "__main__":
     test_chatgpt_reply_is_labelled_with_its_model()
     test_gemini_and_claude_labels_come_from_the_model_picker()
     test_sign_in_window_waits_until_every_site_is_signed_in()
+    test_missing_local_models_are_swapped_for_installed_ones()
     for mode in ("conversation", "query"):
         test_one_failure_does_not_stop_the_others(mode)
     print("[desktop & browser tests OK]")
