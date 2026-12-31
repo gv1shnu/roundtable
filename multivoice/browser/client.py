@@ -178,7 +178,7 @@ class BrowserLLM:
             page = self.session.get_page(f"__auth_check__:{provider}")
             try:
                 adapter.start_new_chat(page)
-                return True
+                return adapter.is_signed_in(page)
             except BrowserAutomationError:
                 return False
             finally:

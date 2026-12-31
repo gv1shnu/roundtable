@@ -44,6 +44,13 @@ class GeminiAdapter(SiteAdapter):
         "button:has-text('Sign in')",
     ]
 
+    # Narrower than _LOGIN_MARKERS: a signed-in page also links to accounts.google.com.
+    _SIGNED_OUT = [
+        "a[href*='ServiceLogin']",
+        "a:has-text('Sign in')",
+        "button:has-text('Sign in')",
+    ]
+
     def check_ready(self, page: Page) -> None:
         url = page.url.lower()
         if "accounts.google.com" in url:

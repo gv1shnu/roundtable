@@ -42,6 +42,8 @@ class ChatGPTAdapter(SiteAdapter):
         "a[href*='/auth/login']",
     ]
 
+    _SIGNED_OUT = _LOGIN_MARKERS
+
     def check_ready(self, page: Page) -> None:
         url = page.url.lower()
         title = ""

@@ -572,7 +572,7 @@
       const busy = running || loginActive;
       statusDot.classList.toggle("busy", busy);
       if (loginActive) {
-        statusText.textContent = "Sign-in browser window open — close it when finished";
+        statusText.textContent = "Sign-in window open — it closes once you're signed in";
       } else if (running && thinking && thinking.length) {
         statusText.textContent = `Thinking: ${thinking.join(", ")}...`;
       } else if (running) {

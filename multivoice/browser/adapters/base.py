@@ -66,6 +66,20 @@ class SiteAdapter(ABC):
     def extract_latest_reply(self, page: Page, prev_count: int) -> str:
         """Return the latest assistant reply text if available, else ''."""
 
+    def is_signed_in(self, page: Page) -> bool:
+        """True once the chat box is there and nothing on the page still offers sign-in.
+
+        Some sites show a chat box to signed-out visitors, so the box alone is not enough.
+        """
+        url = page.url.lower()
+        if not url.startswith(self.url_origin) or "/login" in url or "/auth/" in url:
+            return False
+        return first_visible(page, self._COMPOSER) is not None and first_visible(page, self._SIGNED_OUT) is None
+
+    @property
+    def url_origin(self) -> str:
+        return "/".join(self.url.split("/")[:3]) + "/"
+
     def reply_model(self, page: Page) -> str | None:
         """The model id the site shows for its latest reply, if it shows one."""
         return None

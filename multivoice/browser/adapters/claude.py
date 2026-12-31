@@ -43,6 +43,8 @@ class ClaudeAdapter(SiteAdapter):
         "input[type='email']",
     ]
 
+    _SIGNED_OUT = _LOGIN_MARKERS
+
     def check_ready(self, page: Page) -> None:
         url = page.url.lower()
         if "/login" in url:
