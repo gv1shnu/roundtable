@@ -59,7 +59,7 @@ class ChatGPTAdapter(SiteAdapter):
             raise ChallengeRequiredError(
                 self.name,
                 "ChatGPT is showing a Cloudflare check (often triggered in headless mode). "
-                "Enable 'Show browser window' in the sidebar and retry.",
+                "Complete it in the browser window, then send your message again.",
             )
         if first_visible(page, self._LOGIN_MARKERS) and not first_visible(page, self._COMPOSER):
             raise LoginRequiredError(self.name)

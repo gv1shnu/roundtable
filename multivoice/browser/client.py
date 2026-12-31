@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from ..config import BrowserSettings, Participant
 from .adapters import get_adapter
-from .adapters.base import BrowserAutomationError
+from .adapters.base import BrowserAutomationError, ChallengeRequiredError
 from .session import BrowserSession
 
 
@@ -170,17 +170,19 @@ class BrowserLLM:
 
         return self.session.run(_run_batch)
 
-    def check_signed_in(self, provider: str) -> bool:
-        """Return True if `provider` is ready to chat in the saved profile."""
+    def sign_in_status(self, provider: str) -> str:
+        """"ready", "signed_out", or "challenge" (the site wants a human check)."""
         adapter = get_adapter(provider)
 
-        def _check() -> bool:
+        def _check() -> str:
             page = self.session.get_page(f"__auth_check__:{provider}")
             try:
                 adapter.start_new_chat(page)
-                return adapter.is_signed_in(page)
+                return "ready" if adapter.is_signed_in(page) else "signed_out"
+            except ChallengeRequiredError:
+                return "challenge"
             except BrowserAutomationError:
-                return False
+                return "signed_out"
             finally:
                 try:
                     if not page.is_closed():

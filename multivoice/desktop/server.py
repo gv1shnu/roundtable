@@ -5,6 +5,7 @@ import asyncio
 import json
 import queue
 import threading
+import time
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel
 
-from ..browser import BrowserAutomationError, BrowserLLM
+from ..browser import BrowserAutomationError, BrowserLLM, ChallengeRequiredError
 from ..config import Config
 from ..llm import LLM, LLMRouter
 from ..local_models import chat_models
@@ -54,6 +55,7 @@ class RoundtableController:
         self.orch = Orchestrator(cfg, self.router, self.transcript)
 
         self._lock = threading.Lock()
+        self._verify_lock = threading.Lock()  # one sign-in check at a time
         self.running = False
         self.login_active = False
         self.thinking: list[str] = []
@@ -138,21 +140,39 @@ class RoundtableController:
         return state
 
     def _verify_or_login(self, name: str, provider: str) -> None:
-        if self.running or self.login_active:
-            return
-        self._emit("status", {"running": False, "thinking": [f"Checking {name} sign-in"]})
-        try:
-            signed_in = self.browser.check_signed_in(provider)
-        except Exception:
-            signed_in = False
-        finally:
-            self._emit("status", {"running": self.running, "thinking": list(self.thinking)})
-
-        if not signed_in and not self.running and not self.login_active:
+        """After a participant is switched on: nothing if signed in, else open its window."""
+        with self._verify_lock:
+            self._wait_for_login_window()
+            participant = next(p for p in self.cfg.participants if p.name == name)
+            if self.running or not participant.enabled:
+                return
+            self._emit("status", {"running": False, "thinking": [f"Checking {name} sign-in"]})
             try:
-                self.open_login(provider)
-            except HTTPException:
-                pass
+                status = self.browser.sign_in_status(provider)
+                if status == "challenge" and self.cfg.browser.headless:
+                    # The person has to pass the check themselves, so they need to see it.
+                    self._show_browser_window()
+                    status = self.browser.sign_in_status(provider)
+            except Exception:  # noqa: BLE001
+                status = "signed_out"
+            finally:
+                self._emit("status", {"running": self.running, "thinking": list(self.thinking)})
+
+            if status != "ready" and participant.enabled:
+                try:
+                    self.open_login(provider)
+                except HTTPException:
+                    return
+                self._wait_for_login_window()
+
+    def _wait_for_login_window(self) -> None:
+        while self.login_active:
+            time.sleep(0.3)
+
+    def _show_browser_window(self) -> None:
+        self.cfg.browser.headless = False
+        self.browser.close()
+        self._emit("state", self.snapshot())
 
     def start_or_continue(self, message: str = "") -> None:
         with self._lock:
@@ -172,6 +192,7 @@ class RoundtableController:
         threading.Thread(target=self._run_rounds, daemon=True).start()
 
     def _run_rounds(self) -> None:
+        challenged = False
         try:
             def on_thinking(participant) -> None:
                 if participant.name not in self.thinking:
@@ -201,6 +222,8 @@ class RoundtableController:
                         pass
 
             def on_error(participant, exc: Exception) -> None:
+                nonlocal challenged
+                challenged = challenged or isinstance(exc, ChallengeRequiredError)
                 if participant.name in self.thinking:
                     self.thinking.remove(participant.name)
                 browser = isinstance(exc, BrowserAutomationError)
@@ -219,6 +242,8 @@ class RoundtableController:
         except Exception as exc:  # noqa: BLE001
             self._emit("error", {"message": str(exc), "needs_login": False})
         finally:
+            if challenged and self.cfg.browser.headless:
+                self._show_browser_window()  # so the next message can be checked by hand
             self.thinking.clear()
             self.running = False
             self._emit("status", {"running": False, "thinking": []})
