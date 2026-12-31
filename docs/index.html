@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Roundtable: how it works</title>
+<meta name="description" content="Local and cloud AI models, in one conversation. A short technical walkthrough of Roundtable.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400..800&family=DM+Sans:wght@400..700&family=JetBrains+Mono:wght@400..700&display=swap">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0D1017;overflow:hidden}
+body{font-family:'DM Sans',Arial,sans-serif;color:#151A24}
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden}
+
+/* Slides: a fixed 1920 x 1080 canvas, scaled to the window */
+section{position:absolute;inset:0;padding:128px;background:#F3F1EA;display:none}
+section.on{display:block}
+section.dark{background:#151A24;color:#F3F1EA}
+section.amber{background:#F2B44B}
+h1,h2,h3{font-family:'Bricolage Grotesque',Arial,sans-serif;margin:0}
+h1{font-size:150px;line-height:1;font-weight:700;letter-spacing:-4px}
+h2{font-size:72px;line-height:1.05;font-weight:700;letter-spacing:-1.5px}
+h3{font-size:36px;line-height:1.15;font-weight:600}
+p{margin:0;font-size:32px;line-height:1.4}
+.sub{color:#B9C2D3;margin-top:20px}
+.big{font-size:40px;line-height:1.35;color:#4B5363;width:520px}
+.mono{font-family:'JetBrains Mono','Courier New',monospace;font-size:26px;line-height:1.5}
+.lab{position:absolute;white-space:nowrap;font-size:26px;line-height:32px}
+.seat{font-family:'Bricolage Grotesque',Arial,sans-serif;line-height:40px;font-weight:700;text-align:center;color:#151A24}
+.dot{border-radius:50%}
+.foot{font-size:34px;line-height:1.45;color:#4B5363;margin-top:44px}
+
+/* Flowchart boxes */
+.box,.node{position:absolute;border-radius:18px;background:#FCFBF7;border:2px solid #CFCBBE}
+.box{width:268px;height:200px;padding:44px 24px}
+.node{width:350px;height:150px;padding:30px 26px}
+.box h3,.node h3{font-size:32px;white-space:nowrap}
+.box p,.node p{line-height:1.3;color:#4B5363;margin-top:8px;white-space:nowrap}
+.box p{font-size:28px}
+.node p{font-size:30px}
+.box.key,.node.k{background:#151A24;border-color:#151A24}
+.box.key h3,.node.k h3{color:#F3F1EA}
+.box.key p,.node.k p{color:#B9C2D3}
+.node.a{background:#F2B44B;border-color:#F2B44B}
+.node.a p{color:#151A24}
+
+/* Cards and table */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:48px;margin-top:56px}
+.panel{padding:44px;border-radius:24px;background:#FCFBF7;border:2px solid #CFCBBE}
+.panel h3{font-size:42px}
+.panel .lead{color:#4B5363}
+.facts{margin:48px 0 0;padding-left:32px;font-size:46px;line-height:1.4;color:#4B5363}
+.facts li{margin-bottom:40px}
+.code{padding:32px 40px;border-radius:18px;background:#151A24}
+.code .mono{color:#F3F1EA;font-size:30px;line-height:1.65}
+.runs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:32px;margin-top:52px}
+.run{padding:40px;border-radius:24px;background:#222A38}
+.run .who{font-weight:600}
+.run .model{font-size:26px;color:#B9C2D3}
+.run .sec{font-family:'Bricolage Grotesque',Arial,sans-serif;font-size:144px;line-height:1.1;font-weight:700;margin-top:24px}
+.run .say{font-size:34px;line-height:1.42;margin-top:28px}
+table{width:1664px;font-size:34px;line-height:1.35;border:2px solid #DAD7CC;border-spacing:0;border-radius:8px;overflow:hidden}
+td,th{padding:26px 24px;text-align:left;font-weight:400}
+th{background:#E5E3DD}
+td{border-top:2px solid #DAD7CC}
+
+/* Motion: plays each time a slide is shown */
+@keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes show{from{opacity:0}to{opacity:1}}
+section.on{animation:show .3s ease-out}
+.in{animation:rise .5s ease-out both;animation-delay:calc(var(--i) * 110ms)}
+.st{animation:rise .5s ease-out both;animation-delay:calc(var(--i) * 140ms)}
+.fd{animation:show .4s ease-out both;animation-delay:calc(var(--i) * 140ms)}
+@media (prefers-reduced-motion:reduce){section.on,.in,.st,.fd{animation:none}}
+
+/* Controls */
+nav{position:fixed;right:16px;bottom:16px;display:flex;align-items:center;gap:4px;padding:4px;border-radius:12px;background:#0D1017;color:#F3F1EA;font-size:15px;opacity:.85;transition:opacity .3s}
+body.idle nav:not(:focus-within){opacity:0}
+nav button{width:40px;height:40px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;font-size:20px;cursor:pointer}
+nav button:hover{background:#222A38}
+nav button:disabled{opacity:.35;cursor:default}
+nav button:focus-visible,a:focus-visible{outline:3px solid #7FB2FF;outline-offset:2px}
+#count{min-width:56px;text-align:center;font-variant-numeric:tabular-nums}
+
+/* Print or save as PDF: one slide per page */
+@page{size:1920px 1080px;margin:0}
+@media print{
+html,body{height:auto;overflow:visible}
+#stage{position:static;transform:none!important;height:auto;overflow:visible}
+section{display:block;position:relative;inset:auto;width:1920px;height:1080px;break-after:page;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+section,section *{animation:none!important}
+nav{display:none}
+}
+</style>
+</head>
+<body>
+<main id="stage">
+<section id="cover" class="dark">
+<svg role="img" aria-label="A round table with seven seats: the user, three local models (Llama, Gemma, Qwen) and three cloud models (ChatGPT, Gemini, and Claude, struck through). A light travels around the table." width="824" height="824" viewBox="0 0 824 824" style="position:absolute;left:968px;top:128px;width:824px;height:824px">
+<circle cx="412" cy="412" r="318" fill="none" stroke="#3A4458" stroke-width="3" stroke-dasharray="4 14" stroke-linecap="round"/>
+<circle cx="412" cy="412" r="186" fill="#222A38"/>
+<circle cx="412" cy="94" r="12" fill="#F3F1EA"><animateMotion dur="14s" repeatCount="indefinite" path="M0 0 A318 318 0 0 1 318 318 A318 318 0 0 1 0 636 A318 318 0 0 1 -318 318 A318 318 0 0 1 0 0"/></circle>
+<circle cx="412" cy="94" r="84" fill="#F3F1EA"/>
+<circle cx="661" cy="214" r="84" fill="#F2B44B"/>
+<circle cx="722" cy="483" r="82" fill="#151A24" stroke="#C9B6FF" stroke-width="5"/>
+<circle cx="550" cy="699" r="84" fill="#7FB2FF"/>
+<circle cx="274" cy="699" r="82" fill="#151A24" stroke="#C9B6FF" stroke-width="5"/>
+<circle cx="102" cy="483" r="84" fill="#FF9C8A"/>
+<circle cx="163" cy="214" r="82" fill="#151A24" stroke="#C9B6FF" stroke-width="5"/>
+</svg>
+<p class="lab seat" style="left:1296px;top:202px;width:168px;font-size:34px">User</p>
+<p class="lab seat" style="left:1545px;top:322px;width:168px;font-size:34px">Llama</p>
+<p class="lab seat" style="left:1606px;top:591px;width:168px;font-size:34px;color:#F3F1EA">ChatGPT</p>
+<p class="lab seat" style="left:1434px;top:807px;width:168px;font-size:34px">Gemma</p>
+<p class="lab seat" style="left:1158px;top:807px;width:168px;font-size:34px;color:#F3F1EA">Gemini</p>
+<p class="lab seat" style="left:986px;top:591px;width:168px;font-size:34px">Qwen</p>
+<p class="lab seat" style="left:1047px;top:322px;width:168px;font-size:34px;color:#F3F1EA"><span style="text-decoration:line-through">Claude</span></p>
+<p style="position:absolute;left:1220px;top:492px;width:320px;text-align:center;color:#B9C2D3;font-size:32px;line-height:48px">one shared<br>transcript</p>
+<h1 style="position:absolute;left:128px;top:270px;width:830px;font-size:148px">Roundtable</h1>
+<p style="position:absolute;left:128px;top:452px;width:760px;font-size:40px;line-height:1.35;color:#F3F1EA">Local and cloud AI models, in one conversation</p>
+<span class="dot" style="position:absolute;left:128px;top:608px;width:28px;height:28px;background:#F2B44B"></span>
+<p style="position:absolute;left:176px;top:600px;width:700px;color:#B9C2D3">Local: Llama, Gemma, Qwen</p>
+<span class="dot" style="position:absolute;left:128px;top:668px;width:28px;height:28px;background:#151A24;border:4px solid #C9B6FF;box-sizing:border-box"></span>
+<p style="position:absolute;left:176px;top:660px;width:700px;color:#B9C2D3">Cloud: ChatGPT, Gemini, <span style="text-decoration:line-through">Claude</span></p>
+<p style="position:absolute;left:128px;top:880px;width:700px;font-size:32px;color:#B9C2D3">Vishnu Gandarapu</p>
+</section>
+<section id="app">
+<h2 style="width:520px">The Roundtable desktop app</h2>
+<p class="big st" style="--i:3;margin-top:44px"><b>Local</b><br>Gemma, Llama, Qwen</p>
+<p class="big st" style="--i:4;margin-top:32px"><b>Cloud</b><br>ChatGPT, Gemini, Claude</p>
+<p class="big st" style="--i:5;margin-top:32px"><b>Cost</b><br>No API keys</p>
+<img class="st" src="app.webp" alt="The Roundtable window. A sidebar lists six participants with on and off switches; the chat shows Gemma and Qwen discussing quantum entanglement." style="--i:0;position:absolute;left:712px;top:177px;width:1080px;height:726px;object-fit:contain;border-radius:18px;box-shadow:0 20px 60px rgba(21,26,36,.28)">
+</section>
+<section id="path">
+<svg role="img" class="fd" aria-label="A message moves from the window through the controller, orchestrator and router to a local or a cloud model." width="1920" height="1080" viewBox="0 0 1920 1080" style="--i:11;position:absolute;left:0px;top:0px;width:1920px;height:1080px">
+<circle cx="262" cy="530" r="13" fill="#E08A00"><animateMotion dur="6s" begin="3s" repeatCount="indefinite" path="M0 0 L1047 0 L1181 -30 L1262 -110 L1396 -130"/></circle>
+<circle cx="262" cy="530" r="13" fill="#8B6FE8"><animateMotion dur="6s" begin="6s" repeatCount="indefinite" path="M0 0 L1047 0 L1181 30 L1262 110 L1396 130"/></circle>
+</svg>
+<h2>The path of one message</h2>
+<svg class="fd" aria-hidden="true" width="113" height="32" viewBox="0 0 113 32" style="--i:1;position:absolute;left:380px;top:514px;width:113px;height:32px"><path d="M30.0 16.0 L83.0 16.0" stroke="#151A24" stroke-width="4" fill="none"/><path d="M97.0 16.0 L79.0 25.0 L79.0 7.0 Z" fill="#151A24"/><path d="M16.0 16.0 L34.0 7.0 L34.0 25.0 Z" fill="#151A24"/></svg>
+<svg class="fd" aria-hidden="true" width="113" height="32" viewBox="0 0 113 32" style="--i:3;position:absolute;left:729px;top:514px;width:113px;height:32px"><path d="M16.0 16.0 L83.0 16.0" stroke="#151A24" stroke-width="4" fill="none"/><path d="M97.0 16.0 L79.0 25.0 L79.0 7.0 Z" fill="#151A24"/></svg>
+<svg class="fd" aria-hidden="true" width="113" height="32" viewBox="0 0 113 32" style="--i:6;position:absolute;left:1078px;top:514px;width:113px;height:32px"><path d="M16.0 16.0 L83.0 16.0" stroke="#151A24" stroke-width="4" fill="none"/><path d="M97.0 16.0 L79.0 25.0 L79.0 7.0 Z" fill="#151A24"/></svg>
+<svg class="fd" aria-hidden="true" width="113" height="112" viewBox="0 0 113 112" style="--i:8;position:absolute;left:1427px;top:404px;width:113px;height:112px"><path d="M16.0 96.0 L87.0 25.8" stroke="#151A24" stroke-width="4" fill="none"/><path d="M97.0 16.0 L90.5 35.1 L77.9 22.2 Z" fill="#151A24"/></svg>
+<svg class="fd" aria-hidden="true" width="113" height="112" viewBox="0 0 113 112" style="--i:8;position:absolute;left:1427px;top:544px;width:113px;height:112px"><path d="M16.0 16.0 L87.0 86.2" stroke="#151A24" stroke-width="4" fill="none"/><path d="M97.0 96.0 L77.9 89.8 L90.5 76.9 Z" fill="#151A24"/></svg>
+<svg class="fd" aria-hidden="true" width="32" height="142" viewBox="0 0 32 142" style="--i:5;position:absolute;left:944px;top:614px;width:32px;height:142px"><path d="M16.0 30.0 L16.0 112.0" stroke="#151A24" stroke-width="4" fill="none"/><path d="M16.0 126.0 L7.0 108.0 L25.0 108.0 Z" fill="#151A24"/><path d="M16.0 16.0 L25.0 34.0 L7.0 34.0 Z" fill="#151A24"/></svg>
+<div class="box st" style="--i:0;left:128px;top:430px"><h3>Window</h3><p>HTML page</p></div>
+<div class="box st" style="--i:2;left:477px;top:430px"><h3>Controller</h3><p>FastAPI</p></div>
+<div class="box key st" style="--i:4;left:826px;top:430px"><h3>Orchestrator</h3><p>Runs the turns</p></div>
+<div class="box st" style="--i:7;left:1175px;top:430px"><h3>Router</h3><p>Local or cloud</p></div>
+<div class="box st" style="--i:9;left:1524px;top:300px"><h3>Ollama</h3><p>Local models</p></div>
+<div class="box st" style="--i:9;left:1524px;top:560px"><h3>Browser</h3><p>Cloud models</p></div>
+<div class="box st" style="--i:5;left:826px;top:740px;height:170px;background:#F2B44B;border-color:#F2B44B"><h3>Transcript</h3><p style="color:#151A24">Shared history</p></div>
+<p class="lab mono st" style="--i:10;left:128px;top:660px;color:#4B5363">POST /api/round/start</p>
+<p class="lab st" style="--i:10;left:128px;top:704px;color:#4B5363">user message, in</p>
+<p class="lab mono st" style="--i:10;left:128px;top:768px;color:#4B5363">GET /api/events</p>
+<p class="lab st" style="--i:10;left:128px;top:812px;color:#4B5363">replies, out</p>
+</section>
+<section id="conversation">
+<svg role="img" class="fd" aria-label="The turn loops from building the prompt, to the reply, to saving it, to the next speaker." width="1920" height="1080" viewBox="0 0 1920 1080" style="--i:14;position:absolute;left:0px;top:0px;width:1920px;height:1080px">
+<circle cx="1179" cy="375" r="13" fill="#E08A00"><animateMotion dur="8s" begin="4s" repeatCount="indefinite" path="M0 0 L438 0 L438 340 L0 340 L0 0"/></circle>
+</svg>
+<h2>Conversation mode (sync): a live debate</h2>
+<div class="node st" style="--i:0;left:128px;top:300px;height:150px"><h3>1. User asks</h3><p>A new turn</p></div>
+<div class="node st" style="--i:2;left:566px;top:300px;height:150px"><h3>2. Shuffle the order</h3><p>No back-to-back</p></div>
+<div class="node k st" style="--i:4;left:1004px;top:300px;height:150px"><h3>3. Build the prompt</h3><p>Last 20 turns</p></div>
+<div class="node st" style="--i:6;left:1442px;top:300px;height:150px"><h3>4. Model replies</h3><p>120 s limit (local)</p></div>
+<div class="node a st" style="--i:8;left:1442px;top:640px;height:150px"><h3>5. Save the reply</h3><p>To the transcript</p></div>
+<div class="node st" style="--i:10;left:1004px;top:640px;height:150px"><h3>Anyone left?</h3><p>One turn each</p></div>
+<div class="node st" style="--i:13;left:566px;top:640px;height:150px"><h3>Round ends</h3><p>Repeat, or wait</p></div>
+<svg class="fd" aria-hidden="true" width="120" height="32" viewBox="0 0 120 32" style="--i:1;position:absolute;left:462px;top:359px;width:120px;height:32px"><path d="M16.0 16.0 L90.0 16.0" stroke="#151A24" stroke-width="4" fill="none"/><path d="M104.0 16.0 L86.0 25.0 L86.0 7.0 Z" fill="#151A24"/></svg>
+<svg class="fd" aria-hidden="true" width="120" height="32" viewBox="0 0 120 32" style="--i:3;position:absolute;left:900px;top:359px;width:120px;height:32px"><path d="M16.0 16.0 L90.0 16.0" stroke="#151A24" stroke-width="4" fill="none"/><path d="M104.0 16.0 L86.0 25.0 L86.0 7.0 Z" fill="#151A24"/></svg>
+<svg class="fd" aria-hidden="true" width="120" height="32" viewBox="0 0 120 32" style="--i:5;position:absolute;left:1338px;top:359px;width:120px;height:32px"><path d="M16.0 16.0 L90.0 16.0" stroke="#151A24" stroke-width="4" fill="none"/><path d="M104.0 16.0 L86.0 25.0 L86.0 7.0 Z" fill="#151A24"/></svg>
+<svg class="fd" aria-hidden="true" width="32" height="222" viewBox="0 0 32 222" style="--i:7;position:absolute;left:1601px;top:434px;width:32px;height:222px"><path d="M16.0 16.0 L16.0 192.0" stroke="#151A24" stroke-width="4" fill="none"/><path d="M16.0 206.0 L7.0 188.0 L25.0 188.0 Z" fill="#151A24"/></svg>
+<svg class="fd" aria-hidden="true" width="120" height="32" viewBox="0 0 120 32" style="--i:9;position:absolute;left:1338px;top:699px;width:120px;height:32px"><path d="M104.0 16.0 L30.0 16.0" stroke="#151A24" stroke-width="4" fill="none"/><path d="M16.0 16.0 L34.0 7.0 L34.0 25.0 Z" fill="#151A24"/></svg>
+<svg class="fd" aria-hidden="true" width="32" height="222" viewBox="0 0 32 222" style="--i:11;position:absolute;left:1163px;top:434px;width:32px;height:222px"><path d="M16.0 206.0 L16.0 30.0" stroke="#151A24" stroke-width="4" fill="none"/><path d="M16.0 16.0 L25.0 34.0 L7.0 34.0 Z" fill="#151A24"/></svg>
+<svg class="fd" aria-hidden="true" width="120" height="32" viewBox="0 0 120 32" style="--i:12;position:absolute;left:900px;top:699px;width:120px;height:32px"><path d="M104.0 16.0 L30.0 16.0" stroke="#151A24" stroke-width="4" fill="none"/><path d="M16.0 16.0 L34.0 7.0 L34.0 25.0 Z" fill="#151A24"/></svg>
+<p class="lab st" style="--i:11;left:1196px;top:530px;font-weight:600">Yes</p>
+<p class="lab st" style="--i:12;left:942px;top:670px;font-weight:600">No</p>
+<p class="st" style="--i:14;position:absolute;left:128px;top:640px;width:370px;font-size:40px;line-height:1.3;font-weight:600">One at a time.<br>Later speakers see more.</p>
+</section>
+<section id="query">
+<svg role="img" class="fd" aria-label="The same frozen copy goes to all three models at once." width="1920" height="1080" viewBox="0 0 1920 1080" style="--i:10;position:absolute;left:0px;top:0px;width:1920px;height:1080px">
+<circle cx="741" cy="505" r="13" fill="#E08A00"><animateMotion dur="4s" begin="3s" repeatCount="indefinite" path="M0 0 L219 0 L219 -180 L438 -180"/></circle>
+<circle cx="741" cy="505" r="13" fill="#2F7BE8"><animateMotion dur="4s" begin="3s" repeatCount="indefinite" path="M0 0 L219 0 L219 0 L438 0"/></circle>
+<circle cx="741" cy="505" r="13" fill="#8B6FE8"><animateMotion dur="4s" begin="3s" repeatCount="indefinite" path="M0 0 L219 0 L219 180 L438 180"/></circle>
+</svg>
+<h2>Query mode (async): independent answers</h2>
+<div class="node st" style="--i:0;left:128px;top:430px;height:150px"><h3>1. User asks</h3><p>A new turn</p></div>
+<div class="node k st" style="--i:2;left:566px;top:430px;height:150px"><h3>2. Freeze a copy</h3><p>Same view for all</p></div>
+<div class="node st" style="--i:4;left:1004px;top:260px;height:130px;padding:20px 26px"><h3>3. Llama</h3><p>Local, has the lock</p></div>
+<div class="node st" style="--i:4;left:1004px;top:440px;height:130px;padding:20px 26px"><h3>3. Gemma</h3><p>Local, waits for it</p></div>
+<div class="node st" style="--i:4;left:1004px;top:620px;height:130px;padding:20px 26px"><h3>3. Gemini</h3><p>Cloud, no lock</p></div>
+<div class="node st" style="--i:6;left:1442px;top:430px;height:150px"><h3>4. Show answers</h3><p>As each is ready</p></div>
+<div class="node a st" style="--i:8;left:1442px;top:740px;height:150px"><h3>5. Save them all</h3><p>Seen next round</p></div>
+<svg class="fd" aria-hidden="true" width="120" height="32" viewBox="0 0 120 32" style="--i:1;position:absolute;left:462px;top:489px;width:120px;height:32px"><path d="M16.0 16.0 L90.0 16.0" stroke="#151A24" stroke-width="4" fill="none"/><path d="M104.0 16.0 L86.0 25.0 L86.0 7.0 Z" fill="#151A24"/></svg>
+<svg class="fd" aria-hidden="true" width="76" height="32" viewBox="0 0 76 32" style="--i:3;position:absolute;left:900px;top:489px;width:76px;height:32px"><path d="M16.0 16.0 L60.0 16.0" stroke="#151A24" stroke-width="4" fill="none" stroke-linecap="square"/></svg>
+<svg class="fd" aria-hidden="true" width="32" height="392" viewBox="0 0 32 392" style="--i:3;position:absolute;left:944px;top:309px;width:32px;height:392px"><path d="M16.0 16.0 L16.0 376.0" stroke="#151A24" stroke-width="4" fill="none" stroke-linecap="square"/></svg>
+<svg class="fd" aria-hidden="true" width="76" height="32" viewBox="0 0 76 32" style="--i:3;position:absolute;left:944px;top:309px;width:76px;height:32px"><path d="M16.0 16.0 L46.0 16.0" stroke="#151A24" stroke-width="4" fill="none"/><path d="M60.0 16.0 L42.0 25.0 L42.0 7.0 Z" fill="#151A24"/></svg>
+<svg class="fd" aria-hidden="true" width="76" height="32" viewBox="0 0 76 32" style="--i:3;position:absolute;left:944px;top:489px;width:76px;height:32px"><path d="M16.0 16.0 L46.0 16.0" stroke="#151A24" stroke-width="4" fill="none"/><path d="M60.0 16.0 L42.0 25.0 L42.0 7.0 Z" fill="#151A24"/></svg>
+<svg class="fd" aria-hidden="true" width="76" height="32" viewBox="0 0 76 32" style="--i:3;position:absolute;left:944px;top:669px;width:76px;height:32px"><path d="M16.0 16.0 L46.0 16.0" stroke="#151A24" stroke-width="4" fill="none"/><path d="M60.0 16.0 L42.0 25.0 L42.0 7.0 Z" fill="#151A24"/></svg>
+<svg class="fd" aria-hidden="true" width="76" height="32" viewBox="0 0 76 32" style="--i:5;position:absolute;left:1338px;top:309px;width:76px;height:32px"><path d="M16.0 16.0 L60.0 16.0" stroke="#151A24" stroke-width="4" fill="none" stroke-linecap="square"/></svg>
+<svg class="fd" aria-hidden="true" width="76" height="32" viewBox="0 0 76 32" style="--i:5;position:absolute;left:1338px;top:489px;width:76px;height:32px"><path d="M16.0 16.0 L60.0 16.0" stroke="#151A24" stroke-width="4" fill="none" stroke-linecap="square"/></svg>
+<svg class="fd" aria-hidden="true" width="76" height="32" viewBox="0 0 76 32" style="--i:5;position:absolute;left:1338px;top:669px;width:76px;height:32px"><path d="M16.0 16.0 L60.0 16.0" stroke="#151A24" stroke-width="4" fill="none" stroke-linecap="square"/></svg>
+<svg class="fd" aria-hidden="true" width="32" height="392" viewBox="0 0 32 392" style="--i:5;position:absolute;left:1382px;top:309px;width:32px;height:392px"><path d="M16.0 16.0 L16.0 376.0" stroke="#151A24" stroke-width="4" fill="none" stroke-linecap="square"/></svg>
+<svg class="fd" aria-hidden="true" width="76" height="32" viewBox="0 0 76 32" style="--i:5;position:absolute;left:1382px;top:489px;width:76px;height:32px"><path d="M16.0 16.0 L46.0 16.0" stroke="#151A24" stroke-width="4" fill="none"/><path d="M60.0 16.0 L42.0 25.0 L42.0 7.0 Z" fill="#151A24"/></svg>
+<svg class="fd" aria-hidden="true" width="32" height="192" viewBox="0 0 32 192" style="--i:7;position:absolute;left:1601px;top:564px;width:32px;height:192px"><path d="M16.0 16.0 L16.0 162.0" stroke="#151A24" stroke-width="4" fill="none"/><path d="M16.0 176.0 L7.0 158.0 L25.0 158.0 Z" fill="#151A24"/></svg>
+<p class="st" style="--i:9;position:absolute;left:128px;top:780px;width:1240px;font-size:40px;line-height:1.3;font-weight:600">All asked at once. Nobody sees the other answers.<br>One lock: local models run one at a time.<br>Waiting time is not counted in the 120 s limit.</p>
+</section>
+<section id="memory" class="amber">
+<h2>What each model is sent</h2>
+<div class="two">
+<div class="panel st" style="--i:0;border-color:#FCFBF7"><h3>Local: everything, every turn</h3>
+<div class="code" style="margin-top:32px"><p class="mono">You are Gemma, analytical…<br><br>Conversation so far:<br>User: what is quantum entanglement<br>Llama: Quantum entanglement is…<br><br>Your turn, Gemma:</p></div></div>
+<div class="panel st" style="--i:4;border-color:#FCFBF7"><h3>Cloud: only what’s new</h3>
+<div class="code" style="margin-top:32px"><p class="mono">New updates since your last turn:<br>Gemma: …<br>User: …<br><br>Your turn, Gemini:</p></div>
+<p class="lead" style="margin-top:36px;font-size:36px">A cursor marks the last turn seen.</p></div>
+</div>
+</section>
+<section id="install">
+<h2>Models that fit the machine</h2>
+<table class="st" style="--i:0;margin-top:40px">
+<tr><th style="width:20%">Mac</th><th style="width:24%">NVIDIA (Windows)</th><th>Models</th><th style="width:15%">Download</th></tr>
+<tr><td>36 GB+</td><td>16 GB+</td><td>gemma4:12b, llama3.1:8b, qwen3.5:9b</td><td>20 GB</td></tr>
+<tr><td>16 GB+</td><td>8 GB+</td><td>gemma3:4b, llama3.1:8b, qwen2.5:7b</td><td>13 GB</td></tr>
+<tr><td>Less</td><td>Less</td><td>gemma3:4b, llama3.2:3b, qwen2.5:3b</td><td>8 GB</td></tr>
+</table>
+<p class="foot st" style="--i:3"><b>Current:</b> the installer picks one of these three sets.</p>
+<div class="st" style="--i:6;margin-top:36px;background:#151A24;border-radius:16px;padding:32px 40px"><p style="font-size:38px;line-height:1.35;font-weight:600;color:#F2B44B">Coming next: llmfit</p><p style="font-size:34px;line-height:1.4;margin-top:8px;color:#F3F1EA">Lists the models that suit the user’s machine. The user picks the participants.</p></div>
+</section>
+<section id="voice">
+<h2>Every model has its own voice</h2>
+<div class="two">
+<div class="panel st" style="--i:0"><h3>Speaking: Kokoro</h3><ul class="facts"><li>Runs on the user’s computer</li><li>One voice per model</li><li>GPU, or CPU without one</li></ul></div>
+<div class="panel st" style="--i:4"><h3>Listening: Whisper</h3><ul class="facts"><li>Speech to text, also local</li><li>Off by default</li><li>Terminal mode only, for now</li></ul></div>
+</div>
+</section>
+<section id="run" class="dark">
+<h2>One real round, in order</h2>
+<p class="sub">“what is quantum entanglement”, local models on a Mac</p>
+<div class="runs">
+<div class="run in" style="--i:0"><p class="who" style="color:#FF9C8A">1. Qwen</p><p class="model">qwen3.5:9b</p><p class="sec" style="color:#FF9C8A">32 s</p><p class="say">“…measuring one instantly determines the state of its partner…”</p></div>
+<div class="run in" style="--i:5"><p class="who" style="color:#7FB2FF">2. Gemma</p><p class="model">gemma4:12b</p><p class="sec" style="color:#7FB2FF">19 s</p><p class="say">“To build on Qwen’s point…”</p></div>
+<div class="run in" style="--i:10"><p class="who" style="color:#F2B44B">3. Llama</p><p class="model">llama3.1:8b</p><p class="sec" style="color:#F2B44B">6 s</p><p class="say">“It’s a strange phenomenon…”</p></div>
+</div>
+</section>
+<section id="demo" class="dark">
+<h2 style="width:480px">Demo</h2>
+<p style="width:470px;margin-top:32px;color:#B9C2D3">Recorded on an older version, with local models only</p>
+<p style="width:470px;margin-top:48px;font-size:36px;font-weight:600"><a href="https://www.youtube.com/watch?v=_V5o1qZG8WA" target="_blank" rel="noopener" style="color:#F2B44B">Watch on YouTube</a></p>
+<p style="width:470px;margin-top:12px;color:#B9C2D3">2 min 41 s</p>
+<a class="st" href="https://www.youtube.com/watch?v=_V5o1qZG8WA" target="_blank" rel="noopener" style="--i:0;position:absolute;left:652px;top:219px;width:1140px;height:641px"><img src="demo.webp" alt="Demo video thumbnail: puppets named Gemmini, Chatsby and Claudia at lecterns, above the question “Should homework be optional?”. Links to the video." style="display:block;width:1140px;height:641px;border-radius:18px;border:2px solid #3A4458">
+<svg aria-hidden="true" width="116" height="116" viewBox="0 0 116 116" style="position:absolute;left:1000px;top:501px"><circle cx="58" cy="58" r="58" fill="#F2B44B"/><path d="M42 33 L86 58 L42 83 Z" fill="#151A24"/></svg></a>
+</section>
+</main>
+<nav aria-label="Slides">
+<button id="prev" aria-label="Previous slide">&#8592;</button>
+<span id="count" aria-live="polite"></span>
+<button id="next" aria-label="Next slide">&#8594;</button>
+<button id="full" aria-label="Full screen" title="Full screen (F)">&#x26F6;</button>
+</nav>
+<script>
+const slides = [...document.querySelectorAll('section')];
+const stage = document.getElementById('stage');
+const count = document.getElementById('count');
+const [prev, next, full] = ['prev', 'next', 'full'].map(id => document.getElementById(id));
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let now = -1;
+
+function fit() {
+  const scale = Math.min(innerWidth / 1920, innerHeight / 1080);
+  const x = (innerWidth - 1920 * scale) / 2, y = (innerHeight - 1080 * scale) / 2;
+  stage.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+}
+
+function show(i) {
+  i = Math.max(0, Math.min(slides.length - 1, i));
+  if (i === now) return;
+  now = i;
+  slides.forEach((s, n) => s.classList.toggle('on', n === i));
+  slides[i].querySelectorAll('svg').forEach(svg => {
+    svg.setCurrentTime(0); // restart the moving dots with the slide
+    if (still) svg.pauseAnimations();
+  });
+  count.textContent = `${i + 1} / ${slides.length}`;
+  prev.disabled = i === 0;
+  next.disabled = i === slides.length - 1;
+  history.replaceState(null, '', `#${i + 1}`);
+}
+
+const fromHash = () => show((parseInt(location.hash.slice(1), 10) || 1) - 1);
+const toggleFull = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+
+prev.onclick = () => show(now - 1);
+next.onclick = () => show(now + 1);
+full.onclick = toggleFull;
+full.hidden = !document.fullscreenEnabled;
+stage.onclick = e => { if (!e.target.closest('a')) show(now + 1); };
+
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === ' ' && e.target.closest('a, button')) return;
+  const go = {
+    ArrowRight: now + 1, PageDown: now + 1, ' ': now + 1,
+    ArrowLeft: now - 1, PageUp: now - 1, Home: 0, End: slides.length - 1,
+  }[e.key];
+  if (go !== undefined) { e.preventDefault(); show(go); }
+  else if (e.key === 'f' && document.fullscreenEnabled) toggleFull();
+});
+
+let startX = null;
+addEventListener('touchstart', e => { startX = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+addEventListener('touchend', e => {
+  if (startX === null) return;
+  const dx = e.changedTouches[0].clientX - startX;
+  if (Math.abs(dx) > 50) show(now + (dx < 0 ? 1 : -1));
+});
+
+let timer;
+function wake() {
+  document.body.classList.remove('idle');
+  clearTimeout(timer);
+  timer = setTimeout(() => document.body.classList.add('idle'), 2500);
+}
+['mousemove', 'touchstart', 'keydown'].forEach(t => addEventListener(t, wake, { passive: true }));
+
+addEventListener('resize', fit);
+addEventListener('hashchange', fromHash);
+fit();
+fromHash();
+wake();
+</script>
+</body>
+</html>

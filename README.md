@@ -15,6 +15,8 @@ Each participant is a different model with its own persona and voice, so the
 conversation has genuinely different reasoning styles rather than one model
 talking to itself.
 
+**[How it works, in 10 slides](https://gv1shnu.github.io/roundtable/)**
+
 > The local models are open-weight stand-ins. The hosted Gemini, ChatGPT and Claude
 > can also join through your own web sign-in (off by default). This automates their
 > websites, which their terms may not allow, and your account could be limited or banned.
@@ -178,6 +180,7 @@ run.py              CLI entry point
 config.yaml         participants, personas, voices, settings
 voice_preview.py    generate sample WAVs for a spread of voices
 test_modes.py       checks the two context modes behave correctly
+docs/               slides, served by GitHub Pages
 multivoice/
   config.py         config loader
   llm.py            Ollama client
