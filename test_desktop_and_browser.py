@@ -1,6 +1,7 @@
 """Verify hybrid Ollama/browser routing, delta prompting, and desktop API endpoints."""
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from multivoice.config import Config, ConversationSettings, Participant, load_config
@@ -121,9 +122,58 @@ def test_disabled_participants_receive_no_requests() -> None:
     assert browser.batch_calls == []
 
 
+def _web(*names: str, mode: str) -> Config:
+    return Config(
+        participants=[
+            Participant(name=n, model=n, persona=n, backend="browser", provider="claude") for n in names
+        ],
+        conversation=ConversationSettings(context_mode=mode),
+    )
+
+
+def test_query_mode_tabs_receive_every_other_reply() -> None:
+    class Recorder(FakeBrowser):
+        def generate_batch(self, requests) -> dict[str, str]:
+            self.sent = {p.name: delta for p, _, _, delta in requests}
+            return {p.name: f"reply-{p.name}" for p, *_ in requests}
+
+    browser = Recorder()
+    tr = Transcript()
+    tr.add("User", "Topic")
+    orch = Orchestrator(_web("A", "B", "C", mode="query"), LLMRouter(FakeOllama(), browser), tr)  # type: ignore[arg-type]
+    orch.round()
+    orch.round()
+    for me in "ABC":
+        for other in "ABC":
+            assert (f"reply-{other}" in (browser.sent[me] or "")) == (me != other)
+
+
+@pytest.mark.parametrize("mode", ["conversation", "query"])
+def test_one_failure_does_not_stop_the_others(mode: str) -> None:
+    class Flaky(FakeBrowser):
+        def generate(self, participant, system, prompt, delta_prompt=None) -> str:
+            if participant.name == "B":
+                raise RuntimeError("signed out")
+            return "ok"
+
+        def generate_batch(self, requests) -> dict:
+            return {p.name: RuntimeError("signed out") if p.name == "B" else "ok" for p, *_ in requests}
+
+    tr = Transcript()
+    tr.add("User", "Topic")
+    orch = Orchestrator(_web("A", "B", "C", mode=mode), LLMRouter(FakeOllama(), Flaky()), tr)  # type: ignore[arg-type]
+    failed: list[str] = []
+    orch.round(on_error=lambda p, e: failed.append(p.name))
+    assert failed == ["B"]
+    assert [t.speaker for t in tr.turns] == ["User", "A", "C"]
+
+
 if __name__ == "__main__":
     test_config_loads_browser_participants()
     test_hybrid_conversation_and_query_modes()
     test_desktop_api()
     test_disabled_participants_receive_no_requests()
+    test_query_mode_tabs_receive_every_other_reply()
+    for mode in ("conversation", "query"):
+        test_one_failure_does_not_stop_the_others(mode)
     print("[desktop & browser tests OK]")

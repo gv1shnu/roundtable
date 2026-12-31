@@ -13,7 +13,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel
 
-from ..browser import BrowserLLM, LoginRequiredError
+from ..browser import BrowserAutomationError, BrowserLLM
 from ..config import Config
 from ..llm import LLM, LLMRouter
 from ..orchestrator import Orchestrator
@@ -190,10 +190,22 @@ class RoundtableController:
                     except Exception:
                         pass
 
+            def on_error(participant, exc: Exception) -> None:
+                if participant.name in self.thinking:
+                    self.thinking.remove(participant.name)
+                browser = isinstance(exc, BrowserAutomationError)
+                self._emit(
+                    "error",
+                    {
+                        "message": f"{participant.name}: {exc}",
+                        "provider": participant.provider if browser else None,
+                        "needs_login": browser,
+                    },
+                )
+                self._emit("status", {"running": True, "thinking": list(self.thinking)})
+
             for _ in range(self.cfg.conversation.auto_rounds):
-                self.orch.round(on_reply=on_reply, on_thinking=on_thinking)
-        except LoginRequiredError as exc:
-            self._emit("error", {"message": str(exc), "provider": exc.provider, "needs_login": True})
+                self.orch.round(on_reply=on_reply, on_thinking=on_thinking, on_error=on_error)
         except Exception as exc:  # noqa: BLE001
             self._emit("error", {"message": str(exc), "needs_login": False})
         finally:

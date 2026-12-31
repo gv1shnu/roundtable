@@ -100,8 +100,19 @@ class SiteAdapter(ABC):
 
         if last_text:
             return last_text
-        raise BrowserAutomationError(
-            f"{self.name} timed out after {timeout_seconds}s waiting for a reply."
+        raise BrowserAutomationError(self.timeout_message(timeout_seconds))
+
+    def timeout_message(self, seconds: int) -> str:
+        return (
+            f"{self.name} sent no reply within {seconds}s. You may be over your usage "
+            "limit, or the site may have changed. Turn on 'Show browser window' to see."
+        )
+
+    def no_composer_message(self) -> str:
+        return (
+            f"Couldn't find the message box on {self.name}. You may be signed out or over "
+            "your usage limit, or the site may have changed. Sign in again, or turn on "
+            "'Show browser window' to see."
         )
 
 

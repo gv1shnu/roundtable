@@ -72,23 +72,14 @@ class ChatGPTAdapter(SiteAdapter):
             self.check_ready(page)
             page.wait_for_timeout(500)
         self.check_ready(page)
-        title = ""
-        try:
-            title = page.title()
-        except Exception:
-            pass
-        raise LoginRequiredError(
-            self.name,
-            f"ChatGPT composer did not appear (url={page.url}, title={title!r}). "
-            "Try enabling 'Show browser window' or signing in again.",
-        )
+        raise LoginRequiredError(self.name, self.no_composer_message())
 
     def submit_prompt(self, page: Page, prompt: str) -> int:
         self.check_ready(page)
         prev_count = page.locator(self._ASSISTANT_MSGS).count()
         composer = first_visible(page, self._COMPOSER)
         if not composer:
-            raise LoginRequiredError(self.name, "ChatGPT input box not found.")
+            raise LoginRequiredError(self.name, self.no_composer_message())
         fill_composer(composer, prompt)
         page.wait_for_timeout(200)
         send_btn = first_visible(page, self._SEND_BTN)

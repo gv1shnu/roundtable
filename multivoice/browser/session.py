@@ -1,11 +1,13 @@
 """Thread-safe Playwright persistent browser session manager."""
 from __future__ import annotations
 
+import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, TypeVar
 
 from ..config import BrowserSettings
+from ..server import BROWSERS
 from .adapters import get_adapter
 
 if TYPE_CHECKING:
@@ -35,6 +37,8 @@ class BrowserSession:
             return self._context
         from playwright.sync_api import sync_playwright
 
+        if BROWSERS.exists():
+            os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(BROWSERS)
         self._pw = sync_playwright().start()
         use_headless = self.settings.headless if headless is None else headless
         launch_kwargs: dict = {

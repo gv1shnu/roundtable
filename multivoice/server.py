@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 RUNTIME = ROOT / "runtime"  # filled by the installer; absent when run from source
+BROWSERS = RUNTIME / "browsers"  # the installer's copy of Chromium
 IS_WIN = sys.platform.startswith("win")
 
 # Never send localhost traffic through a system proxy.
