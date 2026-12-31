@@ -30,7 +30,6 @@ class SettingsUpdate(BaseModel):
     max_reply_sentences: int | None = None
     temperature: float | None = None
     headless: bool | None = None
-    guest: bool | None = None
     participants: dict[str, bool] | None = None
     models: dict[str, str] | None = None
 
@@ -122,8 +121,6 @@ class RoundtableController:
                 if p.backend == "ollama" and req.models.get(p.name) in installed:
                     p.model = req.models[p.name]
             name_after_models(self.cfg)
-        if req.guest is not None:
-            self.cfg.browser.guest = req.guest
         if req.participants:
             newly_enabled_browser = []
             for p in self.cfg.participants:

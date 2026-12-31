@@ -84,6 +84,18 @@ class SiteAdapter(ABC):
     def url_origin(self) -> str:
         return "/".join(self.url.split("/")[:3]) + "/"
 
+    def reopen_chat(self, page: Page, url: str) -> bool:
+        """Go back to an earlier chat. False if it can't be shown again."""
+        page.goto(url, wait_until="domcontentloaded")
+        for _ in range(20):
+            page.wait_for_timeout(500)
+            self.check_ready(page)
+            # Wait for the old replies too, or one of them would be read as the new one.
+            if first_visible(page, self._COMPOSER) and page.locator(self._ASSISTANT_MSGS).count():
+                page.wait_for_timeout(1000)
+                return True
+        return False
+
     def reply_model(self, page: Page) -> str | None:
         """The model id the site shows for its latest reply, if it shows one."""
         return None
@@ -132,14 +144,13 @@ class SiteAdapter(ABC):
     def timeout_message(self, seconds: int) -> str:
         return (
             f"{self.name} sent no reply within {seconds}s. You may be over your usage "
-            "limit, or the site may have changed. Turn on 'Show browser window' to see."
+            "limit, or the site may have changed. Use Sign in on its card to check the account."
         )
 
     def no_composer_message(self) -> str:
         return (
             f"Couldn't find the message box on {self.name}. You may be signed out or over "
-            "your usage limit, or the site may have changed. Sign in again, or turn on "
-            "'Show browser window' to see."
+            "your usage limit, or the site may have changed. Use Sign in on its card."
         )
 
 

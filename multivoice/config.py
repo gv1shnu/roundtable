@@ -22,7 +22,7 @@ class Participant:
 class BrowserSettings:
     profile_dir: str = "~/.roundtable/browser_profile"
     headless: bool = True
-    guest: bool = False  # use sites that allow it without signing in
+    guest: bool = True  # use sites that allow it without signing in
     channel: str | None = "chrome"  # "chrome" uses installed Google Chrome; None uses Playwright Chromium
     timeout_seconds: int = 120
     poll_interval_ms: int = 500

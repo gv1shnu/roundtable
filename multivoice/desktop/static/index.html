@@ -118,6 +118,11 @@
       align-items: center;
       gap: 6px;
     }
+    .signin-btn {
+      margin-top: 3px;
+      padding: 2px 10px;
+      font-size: 11.5px;
+    }
     .model-select {
       width: 100%;
       margin-top: 3px;
@@ -422,14 +427,6 @@
           <span>Temperature (Ollama)</span>
           <input type="number" id="tempInput" min="0" max="2" step="0.1" value="0.8" />
         </div>
-        <div class="setting-row">
-          <span>Show browser window</span>
-          <input type="checkbox" id="showBrowserInput" />
-        </div>
-        <div class="setting-row">
-          <span>No sign-in (ChatGPT, Gemini)</span>
-          <input type="checkbox" id="guestInput" />
-        </div>
       </div>
     </aside>
 
@@ -537,7 +534,7 @@
               <span class="badge ${isBrowser ? "browser" : "ollama"}">${isBrowser ? "Browser" : "Ollama"}</span>
             </div>
             ${isBrowser
-              ? `<div class="participant-sub">${escapeHtml(p.provider || p.model)}</div>`
+              ? `<button class="btn signin-btn">Sign in</button>`
               : `<select class="model-select" aria-label="Model for ${escapeHtml(p.name)}">${modelOptions(p.model)}</select>`}
           </div>
           <label class="toggle">
@@ -550,6 +547,8 @@
           api("/api/settings", { participants: { [p.name]: checkbox.checked } })
             .catch(e => showError(e.message));
         });
+        const signIn = card.querySelector(".signin-btn");
+        if (signIn) signIn.addEventListener("click", () => openLogin(p.provider));
         const select = card.querySelector("select");
         if (select) {
           select.addEventListener("change", () => {
@@ -571,8 +570,6 @@
       document.getElementById("autoRoundsInput").value = state.conversation.auto_rounds;
       document.getElementById("maxSentencesInput").value = state.conversation.max_reply_sentences;
       document.getElementById("tempInput").value = state.conversation.temperature;
-      document.getElementById("showBrowserInput").checked = !state.browser.headless;
-      document.getElementById("guestInput").checked = state.browser.guest;
     }
 
     function appendTurn(turn) {
@@ -687,14 +684,6 @@
     });
     document.getElementById("tempInput").addEventListener("change", e => {
       api("/api/settings", { temperature: Number(e.target.value) }).catch(err => showError(err.message));
-    });
-
-    document.getElementById("showBrowserInput").addEventListener("change", e => {
-      api("/api/settings", { headless: !e.target.checked }).catch(err => showError(err.message));
-    });
-
-    document.getElementById("guestInput").addEventListener("change", e => {
-      api("/api/settings", { guest: e.target.checked }).catch(err => showError(err.message));
     });
 
     const es = new EventSource("/api/events");
