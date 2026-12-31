@@ -44,7 +44,7 @@ The installer downloads everything the app needs: Python, the libraries, [Ollama
 
 | Memory (Mac) or NVIDIA graphics memory (Windows) | Models | Download |
 |---|---|---|
-| Mac 36 GB, Windows 16 GB | `gemma3:12b`, `llama3.1:8b`, `qwen3.6` | about 36 GB |
+| Mac 36 GB, Windows 16 GB | `gemma4:12b`, `llama3.1:8b`, `qwen3.5:9b` | about 20 GB |
 | Mac 16 GB, Windows 8 GB | `gemma3:4b`, `llama3.1:8b`, `qwen2.5:7b` | about 13 GB |
 | Anything less | `gemma3:4b`, `llama3.2:3b`, `qwen2.5:3b` | about 8 GB |
 
@@ -68,9 +68,9 @@ You need:
 ### 1. Models
 
 ```bash
-ollama pull gemma3:12b
+ollama pull gemma4:12b
 ollama pull llama3.1:8b
-ollama pull qwen3.6            # or any Qwen you already have
+ollama pull qwen3.5:9b         # or any Qwen you already have
 ```
 
 Use smaller tags (`gemma3:4b`, `llama3.2:3b`, `qwen2.5:7b`) if you're short on
@@ -119,7 +119,7 @@ whatever `name` says.
 ```yaml
 participants:
   - name: "Gemmini"
-    model: "gemma3:12b"
+    model: "gemma4:12b"
     voice: "am_michael"
     persona: >
       Analytical and structured...
@@ -161,11 +161,9 @@ python run.py --list-voices
 Models run one at a time and Ollama swaps them between turns, so a turn's speed
 is roughly that model's own generation speed plus a short reload.
 
-**`qwen3.6` (used by "Claudia") is the slow one.** At ~23 GB it exceeds a 16 GB
-GPU and spills into system RAM, so its turns take noticeably longer than the
-others, which stay fully on the GPU. If you want a snappier roundtable, point
-that participant at a smaller model (e.g. `qwen2.5:7b` or `qwen2.5:14b`) in
-`config.yaml`.
+**`gemma4:12b` is the largest of the default models** and can be the slowest
+turn. If you want a snappier roundtable, point that participant at a smaller
+model (e.g. `gemma3:4b`) in `config.yaml`.
 
 ## Cross-platform
 
