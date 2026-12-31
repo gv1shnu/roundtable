@@ -65,6 +65,14 @@ class SiteAdapter(ABC):
     def extract_latest_reply(self, page: Page, prev_count: int) -> str:
         """Return the latest assistant reply text if available, else ''."""
 
+    def reply_model(self, page: Page) -> str | None:
+        """The model id the site shows for its latest reply, if it shows one."""
+        return None
+
+    def reply_label(self, model: str | None) -> str | None:
+        """The name to show in the chat for that model, or None for the participant's own."""
+        return None
+
     def wait_for_reply(
         self,
         page: Page,

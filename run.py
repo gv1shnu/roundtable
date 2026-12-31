@@ -160,7 +160,8 @@ def main() -> int:
 
     def on_reply(participant, text):
         nonlocal say
-        print(f"\n{participant.name}: {text}")
+        label = router.reply_info(participant)[0] or participant.name
+        print(f"\n{label}: {text}")
         if say:
             try:
                 say(participant.name, text)

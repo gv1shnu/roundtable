@@ -545,11 +545,12 @@
       const isUser = turn.speaker === "User";
       const row = document.createElement("div");
       row.className = `turn ${isUser ? "user" : ""}`;
-      const initials = turn.speaker.slice(0, 2).toUpperCase();
+      const name = turn.label || turn.speaker;
+      const initials = name.slice(0, 2).toUpperCase();
       row.innerHTML = `
         <div class="avatar">${escapeHtml(initials)}</div>
         <div class="bubble">
-          <div class="speaker-line">${escapeHtml(turn.speaker)}</div>
+          <div class="speaker-line" title="${escapeHtml(turn.model || "")}">${escapeHtml(name)}</div>
           <div>${escapeHtml(turn.content)}</div>
         </div>
       `;

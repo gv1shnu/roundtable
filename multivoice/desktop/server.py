@@ -88,7 +88,7 @@ class RoundtableController:
                 "timeout_seconds": self.cfg.browser.timeout_seconds,
             },
             "turns": [
-                {"speaker": t.speaker, "content": t.content}
+                {"speaker": t.speaker, "content": t.content, "label": t.label, "model": t.model}
                 for t in self.transcript.turns
             ],
             "running": self.running,
@@ -174,9 +174,12 @@ class RoundtableController:
             def on_reply(participant, text: str) -> None:
                 if participant.name in self.thinking:
                     self.thinking.remove(participant.name)
+                label, model = self.orch.reply_info(participant)
                 self._emit(
                     "turn",
                     {
+                        "label": label,
+                        "model": model,
                         "speaker": participant.name,
                         "content": text,
                         "backend": participant.backend,

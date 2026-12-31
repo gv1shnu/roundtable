@@ -92,6 +92,21 @@ class ChatGPTAdapter(SiteAdapter):
     def is_generating(self, page: Page) -> bool:
         return first_visible(page, self._STOP_BTN) is not None
 
+    def reply_model(self, page: Page) -> str | None:
+        msgs = page.locator(self._ASSISTANT_MSGS)
+        count = msgs.count()
+        return msgs.nth(count - 1).get_attribute("data-message-model-slug") if count else None
+
+    def reply_label(self, model: str | None) -> str | None:
+        parts = (model or "").lower().split("-")
+        for name in ("sol", "terra", "luna"):
+            if name in parts:
+                return name.title()
+        # GPT-5.6 ids usually omit the name; the small "mini" one is Luna.
+        if parts[:3] == ["gpt", "5", "6"]:
+            return "Luna" if "mini" in parts else "Sol"
+        return None
+
     def extract_latest_reply(self, page: Page, prev_count: int) -> str:
         msgs = page.locator(self._ASSISTANT_MSGS)
         count = msgs.count()

@@ -36,6 +36,11 @@ class Orchestrator:
         if hasattr(self.llm, "reset_session"):
             self.llm.reset_session()
 
+    def reply_info(self, participant: Participant) -> tuple[str | None, str | None]:
+        if hasattr(self.llm, "reply_info"):
+            return self.llm.reply_info(participant)
+        return None, None
+
     def _system_prompt(self, me: Participant) -> str:
         others = [p.name for p in self.active_participants() if p.name != me.name]
         others_str = ", ".join(others) if others else "no one else yet"
@@ -92,7 +97,7 @@ class Orchestrator:
         history = self.transcript.as_text(self.cfg.conversation.context_turns)
         delta = self._delta_prompt(participant)
         reply = self._generate(participant, history, delta_prompt=delta)
-        self.transcript.add(participant.name, reply)
+        self.transcript.add(participant.name, reply, *self.reply_info(participant))
         self._cursor[participant.name] = len(self.transcript.turns)
         return reply
 
@@ -183,6 +188,6 @@ class Orchestrator:
 
         # Reveal all at once → visible to everyone only from next round on.
         for participant, reply in pending:
-            self.transcript.add(participant.name, reply)
+            self.transcript.add(participant.name, reply, *self.reply_info(participant))
             # Seen only up to the frozen state: this round's other replies are still new.
             self._cursor[participant.name] = frozen_len

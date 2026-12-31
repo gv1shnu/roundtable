@@ -75,6 +75,12 @@ class LLMRouter:
             temperature=temperature,
         )
 
+    def reply_info(self, participant: Participant) -> tuple[str | None, str | None]:
+        """(chat label, model id) for the participant's last reply; Nones if unknown."""
+        if participant.backend == "browser" and hasattr(self.browser, "reply_info"):
+            return self.browser.reply_info(participant.name)
+        return None, None
+
     def reset_session(self) -> None:
         if self.browser is not None:
             self.browser.reset_session()

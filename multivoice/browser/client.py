@@ -22,6 +22,7 @@ class BrowserLLM:
         self.settings = settings
         self.session = BrowserSession(settings)
         self._tabs: dict[str, _TabState] = {}
+        self._reply_info: dict[str, tuple[str | None, str | None]] = {}
 
     def _tab_key(self, participant: Participant) -> str:
         provider = participant.provider or participant.model
@@ -37,6 +38,17 @@ class BrowserLLM:
         if not state.initialized:
             return f"{system}\n\n{prompt}"
         return delta_prompt if delta_prompt else prompt
+
+    def reply_info(self, name: str) -> tuple[str | None, str | None]:
+        """(chat label, model id) for the last reply from participant `name`."""
+        return self._reply_info.get(name, (None, None))
+
+    def _note_model(self, name: str, adapter, page) -> None:
+        try:
+            model = adapter.reply_model(page)
+        except Exception:  # noqa: BLE001  (a missing name must not lose the reply)
+            model = None
+        self._reply_info[name] = (adapter.reply_label(model), model)
 
     def generate(
         self,
@@ -63,6 +75,7 @@ class BrowserLLM:
                 poll_interval_ms=self.settings.poll_interval_ms,
             )
             state.initialized = True
+            self._note_model(participant.name, adapter, page)
             return reply
 
         return self.session.run(_run)
@@ -148,6 +161,7 @@ class BrowserLLM:
                 if item["last_text"]:
                     item["state"].initialized = True
                     results[item["name"]] = item["last_text"]
+                    self._note_model(item["name"], item["adapter"], item["page"])
                 else:
                     results[item["name"]] = BrowserAutomationError(
                         item["adapter"].timeout_message(self.settings.timeout_seconds)

@@ -4,6 +4,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from multivoice.browser.adapters.chatgpt import ChatGPTAdapter
 from multivoice.config import Config, ConversationSettings, Participant, load_config
 from multivoice.desktop.server import create_app
 from multivoice.llm import LLMRouter
@@ -93,10 +94,10 @@ def test_desktop_api() -> None:
 
     updated = client.post(
         "/api/settings",
-        json={"context_mode": "query", "participants": {"Sol": False}},
+        json={"context_mode": "query", "participants": {"ChatGPT": False}},
     ).json()
     assert updated["conversation"]["context_mode"] == "query"
-    sol = next(p for p in updated["participants"] if p["name"] == "Sol")
+    sol = next(p for p in updated["participants"] if p["name"] == "ChatGPT")
     assert sol["enabled"] is False
 
     reset = client.post("/api/reset").json()
@@ -168,12 +169,30 @@ def test_one_failure_does_not_stop_the_others(mode: str) -> None:
     assert [t.speaker for t in tr.turns] == ["User", "A", "C"]
 
 
+def test_chatgpt_reply_is_labelled_with_its_model() -> None:
+    label = ChatGPTAdapter().reply_label
+    assert label("gpt-5-6-thinking") == "Sol"
+    assert label("gpt-5-6-t-mini") == "Luna"
+    assert label("gpt-5-6-terra") == "Terra"
+    assert label("something-else") is None and label(None) is None
+
+    class Labelled(FakeBrowser):
+        def reply_info(self, name: str):
+            return "Luna", "gpt-5-6-t-mini"
+
+    tr = Transcript()
+    tr.add("User", "Topic")
+    Orchestrator(_web("ChatGPT", mode="conversation"), LLMRouter(FakeOllama(), Labelled()), tr).round()  # type: ignore[arg-type]
+    assert (tr.turns[-1].speaker, tr.turns[-1].label) == ("ChatGPT", "Luna")
+
+
 if __name__ == "__main__":
     test_config_loads_browser_participants()
     test_hybrid_conversation_and_query_modes()
     test_desktop_api()
     test_disabled_participants_receive_no_requests()
     test_query_mode_tabs_receive_every_other_reply()
+    test_chatgpt_reply_is_labelled_with_its_model()
     for mode in ("conversation", "query"):
         test_one_failure_does_not_stop_the_others(mode)
     print("[desktop & browser tests OK]")
