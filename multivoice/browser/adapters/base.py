@@ -1,0 +1,137 @@
+"""Base classes and shared helpers for browser-automated LLM site adapters."""
+from __future__ import annotations
+
+import time
+from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from playwright.sync_api import Locator, Page
+
+
+class BrowserAutomationError(RuntimeError):
+    """Base error for browser-automated provider failures."""
+
+
+class LoginRequiredError(BrowserAutomationError):
+    """Raised when a provider requires the user to sign in manually."""
+
+    def __init__(self, provider: str, message: str | None = None):
+        self.provider = provider
+        super().__init__(
+            message
+            or f"{provider} is not signed in. Open the login window via the Desktop UI or `python run.py --login {provider}`."
+        )
+
+
+class ChallengeRequiredError(BrowserAutomationError):
+    """Raised when a provider presents a CAPTCHA or human-verification gate."""
+
+    def __init__(self, provider: str, message: str | None = None):
+        self.provider = provider
+        super().__init__(
+            message
+            or f"{provider} presented a human-verification check. Please complete it manually via `python run.py --login {provider}`."
+        )
+
+
+class SiteAdapter(ABC):
+    """Encapsulates DOM interaction for one web chat provider."""
+
+    name: str
+    url: str
+
+    @abstractmethod
+    def check_ready(self, page: Page) -> None:
+        """Raise LoginRequiredError or ChallengeRequiredError if not ready to chat."""
+
+    @abstractmethod
+    def start_new_chat(self, page: Page) -> None:
+        """Navigate to a fresh chat thread and wait for the composer."""
+
+    @abstractmethod
+    def submit_prompt(self, page: Page, prompt: str) -> int:
+        """Insert prompt into the composer and submit it.
+
+        Returns the previous assistant message count so response polling knows
+        when a new reply has started.
+        """
+
+    @abstractmethod
+    def is_generating(self, page: Page) -> bool:
+        """Return True while the provider is still streaming a reply."""
+
+    @abstractmethod
+    def extract_latest_reply(self, page: Page, prev_count: int) -> str:
+        """Return the latest assistant reply text if available, else ''."""
+
+    def wait_for_reply(
+        self,
+        page: Page,
+        prev_count: int,
+        timeout_seconds: int = 120,
+        poll_interval_ms: int = 500,
+    ) -> str:
+        """Poll until streaming stops and the extracted reply text stabilizes."""
+        deadline = time.monotonic() + timeout_seconds
+        poll_s = max(0.15, poll_interval_ms / 1000.0)
+        last_text = ""
+        stable_ticks = 0
+
+        while time.monotonic() < deadline:
+            self.check_ready(page)
+            generating = self.is_generating(page)
+            text = self.extract_latest_reply(page, prev_count).strip()
+
+            if text and not generating:
+                if text == last_text:
+                    stable_ticks += 1
+                    if stable_ticks >= 2:
+                        return text
+                else:
+                    last_text = text
+                    stable_ticks = 0
+            else:
+                if text != last_text:
+                    last_text = text
+                stable_ticks = 0
+
+            page.wait_for_timeout(int(poll_s * 1000))
+
+        if last_text:
+            return last_text
+        raise BrowserAutomationError(
+            f"{self.name} timed out after {timeout_seconds}s waiting for a reply."
+        )
+
+
+def first_visible(page: Page, selectors: list[str]) -> Locator | None:
+    """Return the first locator matching any selector that is currently visible."""
+    for sel in selectors:
+        loc = page.locator(sel).first
+        try:
+            if loc.count() > 0 and loc.is_visible():
+                return loc
+        except Exception:
+            continue
+    return None
+
+
+def fill_composer(locator: Locator, text: str) -> None:
+    """Fill either a <textarea> or a contenteditable composer reliably."""
+    locator.click()
+    tag = locator.evaluate("el => el.tagName.toLowerCase()")
+    if tag in ("textarea", "input"):
+        locator.fill(text)
+    else:
+        # contenteditable (ProseMirror / Quill): select all, clear, and insert text
+        locator.press("Meta+a" if _is_mac(locator) else "Control+a")
+        locator.press("Backspace")
+        locator.page.keyboard.insert_text(text)
+
+
+def _is_mac(locator: Locator) -> bool:
+    try:
+        return "mac" in locator.evaluate("() => navigator.platform.toLowerCase()")
+    except Exception:
+        return False

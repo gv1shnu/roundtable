@@ -13,6 +13,18 @@ class Participant:
     model: str
     persona: str
     voice: str | None = None
+    backend: str = "ollama"        # "ollama" | "browser"
+    provider: str | None = None    # "gemini" | "chatgpt" | "claude" (when backend == "browser")
+    enabled: bool = True
+
+
+@dataclass
+class BrowserSettings:
+    profile_dir: str = "~/.roundtable/browser_profile"
+    headless: bool = True
+    channel: str | None = "chrome"  # "chrome" uses installed Google Chrome; None uses Playwright Chromium
+    timeout_seconds: int = 120
+    poll_interval_ms: int = 500
 
 
 @dataclass
@@ -41,6 +53,7 @@ class Config:
     participants: list[Participant] = field(default_factory=list)
     conversation: ConversationSettings = field(default_factory=ConversationSettings)
     voice: VoiceSettings = field(default_factory=VoiceSettings)
+    browser: BrowserSettings = field(default_factory=BrowserSettings)
 
 
 def load_config(path: str | Path) -> Config:
@@ -49,9 +62,12 @@ def load_config(path: str | Path) -> Config:
     participants = [
         Participant(
             name=p["name"],
-            model=p["model"],
+            model=p.get("model", p.get("provider", "")),
             persona=" ".join(p.get("persona", "").split()),
             voice=p.get("voice"),
+            backend=p.get("backend", "ollama"),
+            provider=p.get("provider"),
+            enabled=p.get("enabled", True),
         )
         for p in data.get("participants", [])
     ]
@@ -63,4 +79,5 @@ def load_config(path: str | Path) -> Config:
         participants=participants,
         conversation=ConversationSettings(**(data.get("conversation") or {})),
         voice=VoiceSettings(**(data.get("voice") or {})),
+        browser=BrowserSettings(**(data.get("browser") or {})),
     )

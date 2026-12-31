@@ -9,6 +9,11 @@
 ollama>=0.3.0
 PyYAML>=6.0
 
+# Desktop app & browser-automated providers (Gemini, ChatGPT, Claude)
+fastapi>=0.115.0
+uvicorn>=0.30.0
+playwright>=1.48.0
+
 # Voice output (TTS) — human-like, GPU-accelerated
 kokoro>=0.7.16
 misaki[en]>=0.7.4

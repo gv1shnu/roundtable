@@ -31,6 +31,37 @@ participants:
       You are Claudia, thoughtful and careful. You question assumptions, weigh nuance,
       flag risks, and aren't afraid to respectfully disagree.
 
+  # Frontier browser-automated participants (sign in first via the Desktop UI or `python run.py --login`):
+  - name: "Gemini"
+    backend: "browser"
+    provider: "gemini"
+    model: "gemini.google.com"
+    voice: "am_michael"
+    enabled: false
+    persona: >
+      You are Gemini, analytical, structured, and multimodal-minded. Break problems into
+      clear parts, cite trade-offs, and keep your points concise and grounded.
+
+  - name: "Sol"
+    backend: "browser"
+    provider: "chatgpt"
+    model: "chatgpt.com"
+    voice: "af_heart"
+    enabled: false
+    persona: >
+      You are Sol, pragmatic, clear, and synthesis-oriented. Build on others' ideas,
+      highlight practical next steps, and keep the discussion moving forward.
+
+  - name: "Claude"
+    backend: "browser"
+    provider: "claude"
+    model: "claude.ai"
+    voice: "bm_george"
+    enabled: false
+    persona: >
+      You are Claude, thoughtful, nuanced, and careful. Question hidden assumptions,
+      surface edge cases, and offer balanced, candid critique.
+
 conversation:
   # How much each agent sees of the others:
   #   conversation = real-time. Within a round, each agent reads the earlier
@@ -48,3 +79,10 @@ voice:
   tts_enabled: true     # AIs speak their lines with Kokoro (human-like)
   stt_enabled: false    # set true to speak your input (faster-whisper); next step
   whisper_model: "base" # tiny | base | small | medium | large-v3  (bigger = better + slower)
+
+browser:
+  profile_dir: "~/.roundtable/browser_profile"  # stores signed-in cookies/sessions
+  headless: true        # false to watch the browser tabs during turns
+  channel: "chrome"     # "chrome" uses installed Google Chrome; null uses Playwright Chromium
+  timeout_seconds: 120
+  poll_interval_ms: 500

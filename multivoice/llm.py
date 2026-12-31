@@ -1,7 +1,12 @@
-"""Thin wrapper over the local Ollama server."""
+"""LLM backends: local Ollama server and optional browser-automated providers."""
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import ollama
+
+if TYPE_CHECKING:
+    from .config import Participant
 
 
 class LLM:
@@ -31,3 +36,49 @@ class LLM:
             options={"temperature": temperature},
         )
         return resp["message"]["content"].strip()
+
+
+class LLMRouter:
+    """Dispatches participant generation to Ollama or BrowserLLM."""
+
+    def __init__(self, ollama_llm: LLM, browser_llm=None):
+        self.ollama = ollama_llm
+        self.browser = browser_llm
+
+    def available_models(self) -> list[str]:
+        return self.ollama.available_models()
+
+    def generate_for_participant(
+        self,
+        participant: Participant,
+        system: str,
+        prompt: str,
+        temperature: float = 0.8,
+        delta_prompt: str | None = None,
+    ) -> str:
+        if participant.backend == "browser":
+            if self.browser is None:
+                raise RuntimeError(
+                    f"Participant {participant.name!r} uses backend='browser', "
+                    "but BrowserLLM is not initialized."
+                )
+            return self.browser.generate(
+                participant=participant,
+                system=system,
+                prompt=prompt,
+                delta_prompt=delta_prompt,
+            )
+        return self.ollama.generate(
+            model=participant.model,
+            system=system,
+            prompt=prompt,
+            temperature=temperature,
+        )
+
+    def reset_session(self) -> None:
+        if self.browser is not None:
+            self.browser.reset_session()
+
+    def close(self) -> None:
+        if self.browser is not None:
+            self.browser.close()

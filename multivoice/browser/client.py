@@ -1,0 +1,178 @@
+"""Browser-backed LLM client supporting sequential and parallel query turns."""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+
+from ..config import BrowserSettings, Participant
+from .adapters import get_adapter
+from .adapters.base import BrowserAutomationError
+from .session import BrowserSession
+
+
+@dataclass
+class _TabState:
+    initialized: bool = False
+
+
+class BrowserLLM:
+    """Drives Gemini, ChatGPT, and Claude web UIs via a persistent Playwright session."""
+
+    def __init__(self, settings: BrowserSettings):
+        self.settings = settings
+        self.session = BrowserSession(settings)
+        self._tabs: dict[str, _TabState] = {}
+
+    def _tab_key(self, participant: Participant) -> str:
+        provider = participant.provider or participant.model
+        return f"{participant.name}:{provider}"
+
+    def _build_turn_prompt(
+        self,
+        state: _TabState,
+        system: str,
+        prompt: str,
+        delta_prompt: str | None,
+    ) -> str:
+        if not state.initialized:
+            return f"{system}\n\n{prompt}"
+        return delta_prompt if delta_prompt else prompt
+
+    def generate(
+        self,
+        participant: Participant,
+        system: str,
+        prompt: str,
+        delta_prompt: str | None = None,
+    ) -> str:
+        provider = participant.provider or participant.model
+        adapter = get_adapter(provider)
+        key = self._tab_key(participant)
+
+        def _run() -> str:
+            state = self._tabs.setdefault(key, _TabState())
+            page = self.session.get_page(key)
+            if not state.initialized:
+                adapter.start_new_chat(page)
+            turn_prompt = self._build_turn_prompt(state, system, prompt, delta_prompt)
+            prev_count = adapter.submit_prompt(page, turn_prompt)
+            reply = adapter.wait_for_reply(
+                page,
+                prev_count=prev_count,
+                timeout_seconds=self.settings.timeout_seconds,
+                poll_interval_ms=self.settings.poll_interval_ms,
+            )
+            state.initialized = True
+            return reply
+
+        return self.session.run(_run)
+
+    def generate_batch(
+        self,
+        requests: list[tuple[Participant, str, str, str | None]],
+    ) -> dict[str, str]:
+        """Submit prompts to multiple browser participants and poll them together."""
+        if not requests:
+            return {}
+
+        def _run_batch() -> dict[str, str]:
+            pending = []
+            for participant, system, prompt, delta_prompt in requests:
+                provider = participant.provider or participant.model
+                adapter = get_adapter(provider)
+                key = self._tab_key(participant)
+                state = self._tabs.setdefault(key, _TabState())
+                page = self.session.get_page(key)
+                if not state.initialized:
+                    adapter.start_new_chat(page)
+                turn_prompt = self._build_turn_prompt(state, system, prompt, delta_prompt)
+                prev_count = adapter.submit_prompt(page, turn_prompt)
+                pending.append(
+                    {
+                        "name": participant.name,
+                        "adapter": adapter,
+                        "page": page,
+                        "state": state,
+                        "prev_count": prev_count,
+                        "last_text": "",
+                        "stable_ticks": 0,
+                        "done": False,
+                    }
+                )
+
+            deadline = time.monotonic() + self.settings.timeout_seconds
+            poll_ms = max(150, self.settings.poll_interval_ms)
+
+            while time.monotonic() < deadline and any(not item["done"] for item in pending):
+                for item in pending:
+                    if item["done"]:
+                        continue
+                    adapter = item["adapter"]
+                    page = item["page"]
+                    adapter.check_ready(page)
+                    generating = adapter.is_generating(page)
+                    text = adapter.extract_latest_reply(page, item["prev_count"]).strip()
+                    if text and not generating:
+                        if text == item["last_text"]:
+                            item["stable_ticks"] += 1
+                            if item["stable_ticks"] >= 2:
+                                item["done"] = True
+                                item["state"].initialized = True
+                        else:
+                            item["last_text"] = text
+                            item["stable_ticks"] = 0
+                    else:
+                        if text != item["last_text"]:
+                            item["last_text"] = text
+                        item["stable_ticks"] = 0
+
+                if any(not item["done"] for item in pending):
+                    pending[0]["page"].wait_for_timeout(poll_ms)
+
+            results: dict[str, str] = {}
+            for item in pending:
+                if item["last_text"]:
+                    item["state"].initialized = True
+                    results[item["name"]] = item["last_text"]
+                else:
+                    raise BrowserAutomationError(
+                        f"{item['name']} timed out after {self.settings.timeout_seconds}s."
+                    )
+            return results
+
+        return self.session.run(_run_batch)
+
+    def check_signed_in(self, provider: str) -> bool:
+        """Return True if `provider` is ready to chat in the saved profile."""
+        adapter = get_adapter(provider)
+
+        def _check() -> bool:
+            page = self.session.get_page(f"__auth_check__:{provider}")
+            try:
+                adapter.start_new_chat(page)
+                return True
+            except BrowserAutomationError:
+                return False
+            finally:
+                try:
+                    if not page.is_closed():
+                        page.close()
+                except Exception:
+                    pass
+
+        return self.session.run(_check)
+
+    def open_login_window(self, provider: str | None = None) -> None:
+        self._tabs.clear()
+        self.session.open_login_window(provider)
+
+    def reset_session(self) -> None:
+        self._tabs.clear()
+        try:
+            self.session.run(self.session.close_pages)
+        except Exception:
+            pass
+
+    def close(self) -> None:
+        self._tabs.clear()
+        self.session.close()

@@ -95,11 +95,14 @@ Text-only mode needs just `ollama` and `PyYAML`; the rest is for voice.
 ### 3. Run
 
 ```bash
-python run.py
+python run.py          # launch the Desktop App
+python run.py --cli    # run in terminal mode instead
+python run.py --login  # open a browser window to sign in to Gemini / ChatGPT / Claude
 ```
 
-Type a topic to start. After each round: press Enter to let them continue, type
-to join in, or `/quit` to stop.
+Type a topic to start. In the Desktop App, you can toggle local Ollama and
+browser-automated frontier participants, switch between `conversation` and `query`
+modes, and sign in to browser providers from the sidebar.
 
 ## Configuration
 

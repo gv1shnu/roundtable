@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""multi-voice — local multi-agent AI conversation with text + voice I/O.
+"""multi-voice — local + browser multi-agent AI roundtable (desktop app + CLI).
 
 Usage:
-    python run.py                 # start a conversation
+    python run.py                 # launch the Desktop App
+    python run.py --cli           # run in terminal mode instead
+    python run.py --login         # open a browser window to sign in to Gemini/ChatGPT/Claude
     python run.py --list-voices   # list available voices (for config.yaml)
     python run.py --config other.yaml
 """
@@ -19,7 +21,7 @@ except (AttributeError, ValueError):
     pass
 
 from multivoice.config import load_config
-from multivoice.llm import LLM
+from multivoice.llm import LLM, LLMRouter
 from multivoice.orchestrator import Orchestrator
 from multivoice.server import ensure_running
 from multivoice.transcript import Transcript
@@ -69,8 +71,18 @@ def get_user_input(prompt: str, listener) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="multi-voice local AI roundtable")
+    parser = argparse.ArgumentParser(description="Roundtable multi-agent AI desktop app & CLI")
     parser.add_argument("--config", default="config.yaml")
+    parser.add_argument("--cli", action="store_true", help="Run in terminal mode instead of desktop UI")
+    parser.add_argument("--port", type=int, default=None, help="Port for desktop UI server")
+    parser.add_argument(
+        "--login",
+        nargs="?",
+        const="all",
+        default=None,
+        metavar="PROVIDER",
+        help="Open a visible browser window to sign in (gemini, chatgpt, claude, or all)",
+    )
     parser.add_argument("--list-voices", action="store_true")
     args = parser.parse_args()
 
@@ -84,29 +96,62 @@ def main() -> int:
 
     use_installed()
     cfg = load_config(args.config)
-    ensure_running(cfg.ollama_host)
-    llm = LLM(cfg.ollama_host)
 
-    # Sanity-check that Ollama is up and models are pulled.
-    available = set(llm.available_models())
-    if not available:
-        print("[warn] Couldn't reach Ollama. Is it running?  (try: ollama serve)")
-    else:
-        missing = [p.model for p in cfg.participants if p.model not in available]
-        if missing:
-            print("[warn] These models aren't pulled yet:")
-            for m in missing:
-                print(f"     ollama pull {m}")
-            print()
+    if args.login is not None:
+        from multivoice.browser import BrowserLLM
+
+        provider = None if args.login == "all" else args.login
+        print("Opening browser window for sign-in. Close the window when finished...")
+        browser = BrowserLLM(cfg.browser)
+        try:
+            browser.open_login_window(provider)
+        finally:
+            browser.close()
+        return 0
+
+    uses_ollama = any(p.enabled and p.backend == "ollama" for p in cfg.participants)
+    if uses_ollama:
+        ensure_running(cfg.ollama_host)
 
     say = build_speaker(cfg)
+
+    if not args.cli:
+        from multivoice.desktop import launch_desktop
+
+        return launch_desktop(cfg, say=say, port=args.port)
+
+    ollama_llm = LLM(cfg.ollama_host)
+    if uses_ollama:
+        available = set(ollama_llm.available_models())
+        if not available:
+            print("[warn] Couldn't reach Ollama. Is it running?  (try: ollama serve)")
+        else:
+            missing = [
+                p.model
+                for p in cfg.participants
+                if p.enabled and p.backend == "ollama" and p.model not in available
+            ]
+            if missing:
+                print("[warn] These models aren't pulled yet:")
+                for m in missing:
+                    print(f"     ollama pull {m}")
+                print()
+
+    uses_browser = any(p.enabled and p.backend == "browser" for p in cfg.participants)
+    browser_llm = None
+    if uses_browser:
+        from multivoice.browser import BrowserLLM
+
+        browser_llm = BrowserLLM(cfg.browser)
+
+    router = LLMRouter(ollama_llm, browser_llm)
     listener = build_listener(cfg)
     transcript = Transcript()
-    orch = Orchestrator(cfg, llm, transcript)
+    orch = Orchestrator(cfg, router, transcript)
 
-    names = ", ".join(p.name for p in cfg.participants)
+    names = ", ".join(p.name for p in orch.active_participants())
     print("\n" + "=" * 60)
-    print(f"  multi-voice  —  participants: {names}")
+    print(f"  roundtable  —  participants: {names}")
     print("  Type a topic to begin. During your turn:")
     print("    /voice  speak instead of type      /quit  exit")
     print("=" * 60 + "\n")
@@ -124,6 +169,7 @@ def main() -> int:
     seed = get_user_input("You (opening topic): ", listener)
     if seed.lower() in {"/quit", "quit", "exit", ""}:
         print("Nothing to discuss.")
+        router.close()
         return 0
     transcript.add("User", seed)
 
@@ -141,6 +187,8 @@ def main() -> int:
                 transcript.add("User", user)
     except KeyboardInterrupt:
         print()
+    finally:
+        router.close()
 
     print("\nConversation ended.")
     return 0
