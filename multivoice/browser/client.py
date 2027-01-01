@@ -93,6 +93,7 @@ class BrowserLLM:
         system: str,
         prompt: str,
         delta_prompt: str | None = None,
+        on_partial=None,
     ) -> str:
         provider = participant.provider or participant.model
         adapter = get_adapter(provider)
@@ -109,6 +110,7 @@ class BrowserLLM:
                 prev_count=prev_count,
                 timeout_seconds=self.settings.timeout_seconds,
                 poll_interval_ms=self.settings.poll_interval_ms,
+                on_partial=on_partial,
             )
             state.initialized, state.url = True, page.url
             self._note_model(participant.name, adapter, page)
@@ -120,12 +122,13 @@ class BrowserLLM:
         self,
         requests: list[tuple[Participant, str, str, str | None]],
         on_result=None,
+        on_partial=None,
     ) -> dict[str, str | Exception]:
         """Submit prompts to multiple browser participants and poll them together.
 
         Each name maps to its reply, or to the exception that stopped that one.
         on_result(name, reply_or_exception) is called as soon as each one is known,
-        from the browser's thread.
+        from the browser's thread. on_partial(name, text) gets a reply as it grows.
         """
         if not requests:
             return {}
@@ -182,6 +185,8 @@ class BrowserLLM:
                         finish(item["name"], e)
                         item["done"] = True
                         continue
+                    if on_partial and text and text != item["last_text"]:
+                        on_partial(item["name"], text)
                     if text and not generating:
                         if text == item["last_text"]:
                             item["stable_ticks"] += 1

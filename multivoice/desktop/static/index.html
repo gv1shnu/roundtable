@@ -3,507 +3,329 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
   <title>Roundtable</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23c8761f'%3E%3Ccircle cx='12' cy='12' r='5' opacity='.4'/%3E%3Ccircle cx='12' cy='3' r='2.4'/%3E%3Ccircle cx='19.8' cy='16.5' r='2.4'/%3E%3Ccircle cx='4.2' cy='16.5' r='2.4'/%3E%3C/svg%3E" />
   <style>
     :root {
-      --bg: #0e1117;
-      --panel: #161b22;
-      --panel-2: #1c222b;
-      --border: #2a313c;
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --accent: #58a6ff;
-      --accent-soft: rgba(88, 166, 255, 0.14);
-      --green: #3fb950;
-      --amber: #d29922;
-      --red: #f85149;
-      --radius: 10px;
+      --bg: #12131a;
+      --side: #171922;
+      --raised: #1f222e;
+      --hover: #272b39;
+      --line: #2b2f3d;
+      --text: #eceef4;
+      --muted: #9298aa;
+      --accent: #f0a85c;
+      --accent-text: #1d1206;
+      --accent-soft: rgba(240, 168, 92, 0.15);
+      --danger: #ff8d85;
+      --ok: #5ccf8a;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      color-scheme: dark;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #fbfaf7;
+        --side: #f3f1ec;
+        --raised: #ffffff;
+        --hover: #eae7df;
+        --line: #e3dfd5;
+        --text: #23232b;
+        --muted: #6d6b76;
+        --accent: #b4651a;
+        --accent-text: #ffffff;
+        --accent-soft: rgba(180, 101, 26, 0.12);
+        --danger: #b3261e;
+        --ok: #1e8a4c;
+        --shadow: 0 12px 32px rgba(40, 30, 10, 0.14);
+        color-scheme: light;
+      }
     }
     * { box-sizing: border-box; }
-    html, body {
-      margin: 0;
-      padding: 0;
-      height: 100%;
+    html, body { margin: 0; height: 100%; }
+    body {
       background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
-      font-size: 14px;
-      line-height: 1.5;
+      font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
     }
-    .app {
-      display: grid;
-      grid-template-columns: 300px 1fr;
-      height: 100vh;
-      overflow: hidden;
-    }
-    .sidebar {
-      background: var(--panel);
-      border-right: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      padding: 16px;
-      gap: 18px;
-      overflow-y: auto;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .brand h1 {
-      margin: 0;
-      font-size: 17px;
-      font-weight: 650;
-      letter-spacing: -0.01em;
-    }
-    .section-title {
-      font-size: 11px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-    .segmented {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 3px;
-      gap: 3px;
-    }
-    .segmented button {
-      background: transparent;
-      border: none;
-      color: var(--muted);
-      padding: 6px 8px;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 12.5px;
-      font-weight: 500;
-    }
-    .segmented button.active {
-      background: var(--accent-soft);
-      color: var(--accent);
-    }
-    .mode-hint {
-      font-size: 12px;
-      color: var(--muted);
-      margin-top: 6px;
-    }
-    .participants {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .participant-card {
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 9px 10px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .participant-info {
-      flex: 1;
-      min-width: 0;
-    }
-    .participant-name {
-      font-weight: 600;
-      font-size: 13px;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .signin-btn {
-      margin-top: 3px;
-      padding: 2px 10px;
-      font-size: 11.5px;
-    }
-    .model-select {
-      width: 100%;
-      margin-top: 3px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      border-radius: 5px;
-      font-size: 11.5px;
-      padding: 2px 4px;
-    }
-    .participant-sub {
-      font-size: 11.5px;
-      color: var(--muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .badge {
-      font-size: 10px;
-      padding: 1px 6px;
-      border-radius: 999px;
-      font-weight: 600;
-      border: 1px solid var(--border);
-      color: var(--muted);
-    }
-    .badge.browser {
-      color: #c084fc;
-      border-color: rgba(192, 132, 252, 0.35);
-      background: rgba(192, 132, 252, 0.1);
-    }
-    .badge.ollama {
-      color: #7ee787;
-      border-color: rgba(126, 231, 135, 0.3);
-      background: rgba(126, 231, 135, 0.08);
-    }
-    .toggle {
-      position: relative;
-      width: 34px;
-      height: 19px;
-      flex-shrink: 0;
-    }
-    .toggle input {
-      opacity: 0;
-      width: 0;
-      height: 0;
-    }
-    .slider {
-      position: absolute;
-      inset: 0;
-      background: #30363d;
-      border-radius: 999px;
-      cursor: pointer;
-      transition: 0.15s;
-    }
-    .slider::before {
-      content: "";
-      position: absolute;
-      width: 13px;
-      height: 13px;
-      left: 3px;
-      top: 3px;
-      background: #fff;
-      border-radius: 50%;
-      transition: 0.15s;
-    }
-    .toggle input:checked + .slider {
-      background: var(--accent);
-    }
-    .toggle input:checked + .slider::before {
-      transform: translateX(15px);
-    }
-    .login-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: 0.45; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .app { display: grid; grid-template-columns: 244px minmax(0, 1fr) 292px; height: 100vh; }
+    .app.no-panel { grid-template-columns: 244px minmax(0, 1fr); }
+    .app.no-panel .panel { display: none; }
+    .side, .panel { background: var(--side); min-height: 0; display: flex; flex-direction: column; }
+    .side { border-right: 1px solid var(--line); }
+    .panel { border-left: 1px solid var(--line); overflow-y: auto; padding: 16px; gap: 22px; }
+
+    .brand { display: flex; align-items: center; gap: 9px; padding: 16px 16px 12px; font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
+    .brand svg { width: 22px; height: 22px; color: var(--accent); }
     .btn {
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 7px;
-      padding: 7px 10px;
-      font-size: 12.5px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: background 0.15s, border-color 0.15s;
-    }
-    .btn:hover:not(:disabled) {
-      background: #232a35;
-      border-color: #3d4654;
-    }
-    .btn:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-    .btn.primary {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #0b0f14;
-      font-weight: 600;
-    }
-    .btn.primary:hover:not(:disabled) {
-      background: #79b8ff;
-    }
-    .setting-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 8px;
-      font-size: 12.5px;
-    }
-    .setting-row input[type="number"] {
-      width: 66px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 6px;
-      padding: 4px 6px;
-      font-size: 12.5px;
-    }
-    .main {
-      display: flex;
-      flex-direction: column;
-      height: 100vh;
-      min-width: 0;
-    }
-    .topbar {
-      padding: 12px 20px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: var(--panel);
-    }
-    .status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      font-size: 12.5px;
-      color: var(--muted);
-    }
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--green);
-    }
-    .dot.busy {
-      background: var(--amber);
-      animation: pulse 1.2s infinite;
-    }
-    @keyframes pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.35; }
-    }
-    .banner {
-      margin: 12px 20px 0;
-      padding: 10px 14px;
-      border-radius: 8px;
-      background: rgba(248, 81, 73, 0.12);
-      border: 1px solid rgba(248, 81, 73, 0.4);
-      color: #ffb4ae;
-      display: none;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
+      background: var(--raised);
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 7px 12px;
       font-size: 13px;
+      font-weight: 550;
     }
+    .btn:hover:not(:disabled) { background: var(--hover); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+    .btn.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+    .new-chat { margin: 0 12px 12px; text-align: left; }
+    .chats { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
+    .group { font-size: 11.5px; font-weight: 600; color: var(--muted); padding: 10px 8px 4px; }
+    .chat { display: flex; align-items: center; border-radius: 8px; }
+    .chat:hover { background: var(--hover); }
+    .chat.active { background: var(--accent-soft); }
+    .chat button { background: none; border: 0; padding: 7px 8px; }
+    .chat .open { flex: 1; min-width: 0; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+    .chat .del { opacity: 0; color: var(--muted); font-size: 12px; }
+    .chat:hover .del, .chat .del:focus-visible, .chat .del.sure { opacity: 1; }
+    .chat .del.sure { color: var(--danger); font-weight: 600; }
+    .chats .none { color: var(--muted); font-size: 12.5px; padding: 8px; }
+
+    .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 18px; border-bottom: 1px solid var(--line); }
+    .status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; min-width: 0; }
+    .status span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+    .dot.busy { background: var(--accent); animation: pulse 1.2s infinite; }
+    @keyframes pulse { 50% { opacity: 0.3; } }
+    .segmented { display: flex; flex: none; background: var(--side); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
+    .segmented button { background: none; border: 0; border-radius: 7px; padding: 4px 12px; font-size: 12.5px; font-weight: 550; color: var(--muted); }
+    .segmented button.active { background: var(--raised); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); }
+    .top-right { display: flex; align-items: center; gap: 10px; }
+
+    .banner { display: none; margin: 12px 18px 0; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--danger); color: var(--danger); align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
     .banner.visible { display: flex; }
+    .banner div { display: flex; gap: 8px; flex: none; }
     #errorText { white-space: pre-line; }
-    .feed {
-      flex: 1;
-      overflow-y: auto;
-      padding: 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
+
+    .feed { flex: 1; overflow-y: auto; padding: 24px 20px; }
+    .column { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; min-height: 100%; }
+    .turn { display: flex; gap: 12px; animation: rise 0.18s ease-out; }
+    @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
+    .turn.static { animation: none; }
+    .avatar { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 11.5px; font-weight: 700; color: var(--c); background: color-mix(in srgb, var(--c) 17%, transparent); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); }
+    .body { min-width: 0; flex: 1; }
+    .who { font-size: 12.5px; font-weight: 650; color: color-mix(in srgb, var(--c) 75%, var(--text)); margin: 4px 0 3px; }
+    .who small { font-weight: 500; color: var(--muted); margin-left: 7px; }
+    .content { overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.65; }
+    .content p, .content ul, .content ol, .content pre { margin: 0 0 9px; }
+    .content > :last-child { margin-bottom: 0; }
+    .content ul, .content ol { padding-left: 20px; }
+    .content code { background: var(--raised); border: 1px solid var(--line); border-radius: 5px; padding: 0 4px; font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .content pre { background: var(--side); border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; overflow-x: auto; }
+    .content pre code { background: none; border: 0; padding: 0; }
+    .turn.user { justify-content: flex-end; }
+    .turn.user .content { background: var(--raised); border: 1px solid var(--line); border-radius: 16px 16px 4px 16px; padding: 9px 15px; max-width: 80%; white-space: pre-wrap; }
+    .turn.live .content > :last-child::after { content: ""; display: inline-block; width: 7px; height: 14px; margin-left: 3px; vertical-align: -2px; border-radius: 2px; background: var(--c); animation: pulse 0.9s infinite; }
+    .dots { display: flex; gap: 4px; padding: 7px 0; }
+    .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: pulse 1.2s infinite; }
+    .dots i:nth-child(2) { animation-delay: 0.2s; }
+    .dots i:nth-child(3) { animation-delay: 0.4s; }
+
+    .empty { margin: auto; text-align: center; max-width: 440px; color: var(--muted); }
+    .empty h2 { color: var(--text); font-size: 20px; letter-spacing: -0.015em; margin: 18px 0 6px; }
+    .empty p { margin: 0; }
+    .table { position: relative; width: 200px; height: 200px; margin: 0 auto; }
+    .table::before { content: ""; position: absolute; inset: 44px; border-radius: 50%; border: 1px solid var(--line); background: radial-gradient(circle at 50% 35%, var(--raised), var(--side)); box-shadow: var(--shadow); }
+    .seat { position: absolute; width: 36px; height: 36px; margin: -18px; }
+    .seat .avatar { width: 36px; height: 36px; }
+
+    .composer { padding: 6px 20px 18px; }
+    .composer-box { max-width: 760px; margin: 0 auto; display: flex; align-items: flex-end; gap: 8px; background: var(--raised); border: 1px solid var(--line); border-radius: 16px; padding: 8px 8px 8px 16px; box-shadow: var(--shadow); }
+    .composer-box:focus-within { border-color: var(--accent); }
+    .composer textarea { flex: 1; min-width: 0; resize: none; border: 0; background: none; outline: none; padding: 6px 0; max-height: 160px; line-height: 1.5; }
+    .hint { max-width: 760px; margin: 8px auto 0; text-align: center; font-size: 11.5px; color: var(--muted); }
+
+    .panel h3 { margin: 0 0 9px; font-size: 12px; font-weight: 650; color: var(--muted); }
+    .participants { display: flex; flex-direction: column; gap: 8px; }
+    .participant-card { display: flex; align-items: center; gap: 10px; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px; }
+    .participant-card.off .avatar, .participant-card.off .info { opacity: 0.5; }
+    .info { flex: 1; min-width: 0; }
+    .name { font-weight: 600; font-size: 13px; display: flex; align-items: baseline; gap: 7px; }
+    .kind { font-size: 11px; font-weight: 500; color: var(--muted); }
+    .sub { font-size: 11.5px; color: var(--muted); }
+    .signin-btn { margin-top: 2px; padding: 1px 10px; font-size: 11.5px; }
+    .model-select { width: 100%; margin-top: 3px; background: var(--side); border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 11.5px; padding: 2px 4px; }
+    .switch { flex: none; appearance: none; width: 32px; height: 18px; margin: 0; border-radius: 999px; background: var(--hover); border: 1px solid var(--line); position: relative; cursor: pointer; transition: background 0.15s; }
+    .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); transition: transform 0.15s; }
+    .switch:checked { background: var(--accent); border-color: var(--accent); }
+    .switch:checked::after { transform: translateX(14px); }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 9px; font-size: 13px; }
+    .row input[type="number"] { width: 64px; background: var(--raised); border: 1px solid var(--line); border-radius: 7px; padding: 3px 8px; }
+    .note { font-size: 11.5px; color: var(--muted); margin: 9px 0 0; }
+    .panel-toggle { display: flex; align-items: center; gap: 6px; }
+
+    @media (max-width: 1040px) {
+      .app, .app.no-panel { grid-template-columns: 210px minmax(0, 1fr); }
+      .panel { position: fixed; z-index: 2; top: 0; right: 0; bottom: 0; width: 292px; box-shadow: var(--shadow); }
+      .app:not(.drawer) .panel { display: none; }
+      .app.drawer .panel { display: flex; }
     }
-    .empty {
-      margin: auto;
-      text-align: center;
-      max-width: 460px;
-      color: var(--muted);
-    }
-    .empty h2 {
-      color: var(--text);
-      margin-bottom: 8px;
-      font-size: 18px;
-    }
-    .turn {
-      display: flex;
-      gap: 12px;
-      align-items: flex-start;
-      max-width: 860px;
-    }
-    .turn.user {
-      align-self: flex-end;
-      flex-direction: row-reverse;
-    }
-    .avatar {
-      width: 32px;
-      height: 32px;
-      border-radius: 8px;
-      display: grid;
-      place-items: center;
-      font-weight: 700;
-      font-size: 13px;
-      flex-shrink: 0;
-      background: #243044;
-      color: var(--accent);
-    }
-    .turn.user .avatar {
-      background: var(--accent);
-      color: #0b0f14;
-    }
-    .bubble {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 10px 14px;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-    .turn.user .bubble {
-      background: #17253a;
-      border-color: rgba(88, 166, 255, 0.35);
-    }
-    .speaker-line {
-      font-size: 12px;
-      font-weight: 600;
-      margin-bottom: 4px;
-      color: var(--muted);
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .composer {
-      border-top: 1px solid var(--border);
-      background: var(--panel);
-      padding: 14px 20px;
-      display: flex;
-      gap: 10px;
-      align-items: flex-end;
-    }
-    .composer textarea {
-      flex: 1;
-      resize: none;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 8px;
-      padding: 10px 12px;
-      font: inherit;
-      min-height: 44px;
-      max-height: 140px;
-    }
-    .composer textarea:focus {
-      outline: none;
-      border-color: var(--accent);
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; transition: none !important; }
     }
   </style>
 </head>
 <body>
-  <div class="app">
-    <aside class="sidebar">
+  <div class="app" id="app">
+    <nav class="side" aria-label="Chats">
       <div class="brand">
-        <h1>Roundtable</h1>
-        <button class="btn" id="resetBtn" title="Clear transcript and reset browser tabs">New Chat</button>
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <circle cx="12" cy="12" r="5" opacity="0.35"/><circle cx="12" cy="3" r="2.4"/>
+          <circle cx="19.8" cy="16.5" r="2.4"/><circle cx="4.2" cy="16.5" r="2.4"/>
+        </svg>
+        Roundtable
       </div>
-
-      <div>
-        <div class="section-title">Context Mode</div>
-        <div class="segmented">
-          <button id="modeConversation" class="active">Conversation</button>
-          <button id="modeQuery">Query</button>
-        </div>
-        <div class="mode-hint" id="modeHint">
-          Live debate: each model sees earlier replies in the same round.
-        </div>
-      </div>
-
-      <div>
-        <div class="section-title">Participants</div>
-        <div class="participants" id="participantsList"></div>
-        <div class="mode-hint">
-          Browser participants are automated on your own account. The providers' terms
-          may not allow this, and your account could be limited or banned.
-        </div>
-      </div>
-
-      <div>
-        <div class="section-title">Round Settings</div>
-        <label class="setting-row" id="randomOrderRow">
-          <span>Shuffle speaking order</span>
-          <input type="checkbox" id="randomOrderInput" checked />
-        </label>
-        <div class="setting-row">
-          <span>Auto rounds</span>
-          <input type="number" id="autoRoundsInput" min="1" max="10" value="1" />
-        </div>
-        <div class="setting-row">
-          <span>Max sentences</span>
-          <input type="number" id="maxSentencesInput" min="1" max="20" value="4" />
-        </div>
-        <div class="setting-row">
-          <span>Temperature (Ollama)</span>
-          <input type="number" id="tempInput" min="0" max="2" step="0.1" value="0.8" />
-        </div>
-      </div>
-    </aside>
+      <button class="btn new-chat" id="resetBtn">+ New chat</button>
+      <div class="chats" id="chatList"></div>
+    </nav>
 
     <main class="main">
       <div class="topbar">
-        <div class="status-pill">
+        <div class="status" role="status">
           <span class="dot" id="statusDot"></span>
           <span id="statusText">Ready</span>
         </div>
-        <button class="btn" id="continueBtn" disabled>Continue Round</button>
+        <div class="top-right">
+          <div class="segmented" role="group" aria-label="Context mode">
+            <button id="modeConversation" title="Each model sees the earlier replies in the same round">Conversation</button>
+            <button id="modeQuery" title="Every model answers at once, without seeing the others">Query</button>
+          </div>
+          <button class="btn panel-toggle" id="panelBtn">Table</button>
+        </div>
       </div>
 
-      <div class="banner" id="errorBanner">
+      <div class="banner" id="errorBanner" role="alert">
         <span id="errorText"></span>
-        <div style="display:flex; gap:8px;">
-          <button class="btn primary" id="bannerLoginBtn" style="display:none;">Sign In</button>
-          <button class="btn" onclick="hideError()">Dismiss</button>
+        <div>
+          <button class="btn primary" id="bannerLoginBtn" style="display:none;">Sign in</button>
+          <button class="btn" id="dismissBtn">Dismiss</button>
         </div>
       </div>
 
-      <div class="feed" id="feed">
-        <div class="empty" id="emptyState">
-          <h2>Start a Roundtable</h2>
-          <p>
-            Enable any mix of local Ollama models and browser-automated frontier models
-            (Gemini, ChatGPT, Claude) in the sidebar, then enter a topic below.
-          </p>
-        </div>
-      </div>
+      <div class="feed" id="feed"><div class="column" id="column"></div></div>
 
       <div class="composer">
-        <textarea id="promptInput" rows="2" placeholder="Enter an opening topic or interjection... (Enter to send, Shift+Enter for newline)"></textarea>
-        <button class="btn primary" id="sendBtn">Send</button>
+        <div class="composer-box">
+          <textarea id="promptInput" rows="1" aria-label="Message" placeholder="Bring a topic to the table…"></textarea>
+          <button class="btn" id="continueBtn" disabled title="Let the models take another round">Continue</button>
+          <button class="btn primary" id="sendBtn">Send</button>
+        </div>
+        <div class="hint" id="modeHint"></div>
       </div>
     </main>
+
+    <aside class="panel" aria-label="Participants and round settings">
+      <section>
+        <h3>At the table</h3>
+        <div class="participants" id="participantsList"></div>
+        <p class="note">
+          Browser participants are automated on your own account. The providers' terms
+          may not allow this, and your account could be limited or banned.
+        </p>
+      </section>
+      <section>
+        <h3>Round settings</h3>
+        <label class="row" id="randomOrderRow">
+          <span>Shuffle speaking order</span>
+          <input type="checkbox" class="switch" id="randomOrderInput" />
+        </label>
+        <label class="row"><span>Auto rounds</span><input type="number" id="autoRoundsInput" min="1" max="10" /></label>
+        <label class="row"><span>Max sentences</span><input type="number" id="maxSentencesInput" min="1" max="20" /></label>
+        <label class="row"><span>Temperature (local)</span><input type="number" id="tempInput" min="0" max="2" step="0.1" /></label>
+      </section>
+    </aside>
   </div>
 
   <script>
-    let state = null;
-    let pendingLoginProvider = null;
+    const $ = id => document.getElementById(id);
+    const app = $("app"), feed = $("feed"), column = $("column"), promptInput = $("promptInput");
+    const COLORS = ["#5b9cf6", "#46b98a", "#c386f1", "#e8718d", "#3fb8c9", "#d6a23e"];
 
-    const feed = document.getElementById("feed");
-    const emptyState = document.getElementById("emptyState");
-    const promptInput = document.getElementById("promptInput");
-    const sendBtn = document.getElementById("sendBtn");
-    const continueBtn = document.getElementById("continueBtn");
-    const resetBtn = document.getElementById("resetBtn");
-    const statusDot = document.getElementById("statusDot");
-    const statusText = document.getElementById("statusText");
-    const errorBanner = document.getElementById("errorBanner");
-    const errorText = document.getElementById("errorText");
-    const bannerLoginBtn = document.getElementById("bannerLoginBtn");
+    let state = null;
+    let partials = {};        // name -> text so far of a reply being written
+    let pendingLoginProvider = null;
+    let sureChat = null;      // chat whose delete button has been clicked once
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, c =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    }
+
+    // The little Markdown models actually use. Everything is escaped first.
+    function markdown(text) {
+      const inline = s => escapeHtml(s)
+        .split(/(`[^`\n]+`)/)
+        .map(part => part.startsWith("`") && part.endsWith("`") && part.length > 1
+          ? `<code>${part.slice(1, -1)}</code>`
+          : part.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+                .replace(/(^|[^*\w])\*([^*\s](?:[^*\n]*[^*\s])?)\*(?![*\w])/g, "$1<em>$2</em>"))
+        .join("");
+      let html = "", list = null, para = [], code = null;
+      const flush = () => {
+        if (para.length) html += `<p>${para.join("<br>")}</p>`;
+        if (list) html += `</${list}>`;
+        para = []; list = null;
+      };
+      for (const line of String(text).split("\n")) {
+        if (line.trim().startsWith("```")) {
+          if (code === null) { flush(); code = []; }
+          else { html += `<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`; code = null; }
+          continue;
+        }
+        if (code !== null) { code.push(line); continue; }
+        const item = line.match(/^\s*(?:([-*•])|(\d+)[.)])\s+(.*)$/);
+        const heading = line.match(/^#{1,6}\s+(.*)$/);
+        if (item) {
+          const tag = item[1] ? "ul" : "ol";
+          if (list !== tag) {
+            flush(); list = tag;
+            html += tag === "ol" ? `<ol start="${Number(item[2])}">` : "<ul>";
+          }
+          html += `<li>${inline(item[3])}</li>`;
+        } else if (!line.trim()) {
+          flush();
+        } else if (heading) {
+          flush(); html += `<p><strong>${inline(heading[1])}</strong></p>`;
+        } else {
+          if (list) flush();
+          para.push(inline(line));
+        }
+      }
+      if (code !== null) html += `<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`;
+      flush();
+      return html;
+    }
+
+    function colorOf(speaker) {
+      let i = state ? state.participants.findIndex(p => p.name === speaker) : -1;
+      // A saved chat can name someone whose model has changed since.
+      if (i < 0) i = [...speaker].reduce((n, c) => n + c.charCodeAt(0), 0);
+      return COLORS[i % COLORS.length];
+    }
+
+    const avatar = name =>
+      `<div class="avatar" style="--c:${colorOf(name)}">${escapeHtml(name.slice(0, 2))}</div>`;
 
     function showError(msg, provider) {
       // Keep earlier failures from the same round on screen.
-      const shown = errorBanner.classList.contains("visible");
-      errorText.textContent = shown ? `${errorText.textContent}\n${msg}` : msg;
+      const shown = $("errorBanner").classList.contains("visible");
+      $("errorText").textContent = shown ? `${$("errorText").textContent}\n${msg}` : msg;
       pendingLoginProvider = provider || (shown ? pendingLoginProvider : null);
-      bannerLoginBtn.style.display = pendingLoginProvider ? "inline-block" : "none";
-      errorBanner.classList.add("visible");
+      $("bannerLoginBtn").style.display = pendingLoginProvider ? "inline-block" : "none";
+      $("errorBanner").classList.add("visible");
     }
+    const hideError = () => $("errorBanner").classList.remove("visible");
 
-    function hideError() {
-      errorBanner.classList.remove("visible");
-    }
-
-    bannerLoginBtn.addEventListener("click", () => {
-      if (pendingLoginProvider) openLogin(pendingLoginProvider);
-    });
-
-    async function api(path, body) {
+    async function api(path, body, method) {
       const res = await fetch(path, {
-        method: body !== undefined ? "POST" : "GET",
+        method: method || (body !== undefined ? "POST" : "GET"),
         headers: body !== undefined ? { "Content-Type": "application/json" } : {},
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
@@ -513,6 +335,142 @@
       }
       return res.json();
     }
+    const send = (path, body, method) => api(path, body, method).catch(e => showError(e.message));
+
+    // ---- conversation ----
+
+    const nearBottom = () => feed.scrollHeight - feed.scrollTop - feed.clientHeight < 80;
+    const toBottom = () => { feed.scrollTop = feed.scrollHeight; };
+
+    function turnElement(turn) {
+      const row = document.createElement("div");
+      if (turn.speaker === "User") {
+        row.className = "turn user";
+        row.innerHTML = `<div class="content">${escapeHtml(turn.content)}</div>`;
+        return row;
+      }
+      const name = turn.label || turn.speaker;
+      row.className = "turn";
+      row.style.setProperty("--c", colorOf(turn.speaker));
+      row.innerHTML = `${avatar(turn.speaker)}
+        <div class="body">
+          <div class="who" title="${escapeHtml(turn.model || "")}">${escapeHtml(name)}</div>
+          <div class="content">${markdown(turn.content)}</div>
+        </div>`;
+      return row;
+    }
+
+    function appendTurn(turn) {
+      const stick = nearBottom() || turn.speaker === "User";
+      column.querySelector(".empty")?.remove();
+      // A finished reply goes above the ones still being written.
+      const live = column.querySelector(".turn.pending");
+      const row = turnElement(turn);
+      const own = column.querySelector(`.turn.pending[data-speaker="${CSS.escape(turn.speaker)}"]`);
+      if (own) { row.classList.add("static"); own.remove(); }
+      column.insertBefore(row, live && live.isConnected ? live : null);
+      if (stick) toBottom();
+    }
+
+    // One bubble for everyone who is thinking or writing right now.
+    function renderPending() {
+      const stick = nearBottom();
+      const names = new Set(state.running
+        ? state.participants.map(p => p.name).filter(n => state.thinking.includes(n))
+        : []);
+      column.querySelectorAll(".turn.pending").forEach(el => {
+        if (!names.has(el.dataset.speaker)) el.remove();
+      });
+      for (const name of names) {
+        let row = column.querySelector(`.turn.pending[data-speaker="${CSS.escape(name)}"]`);
+        if (!row) {
+          row = turnElement({ speaker: name, content: "" });
+          row.classList.add("pending");
+          row.dataset.speaker = name;
+          column.appendChild(row);
+        }
+        const text = partials[name] || "";
+        row.classList.toggle("live", !!text);
+        row.querySelector(".content").innerHTML = text
+          ? markdown(text)
+          : '<div class="dots" aria-label="Thinking"><i></i><i></i><i></i></div>';
+      }
+      if (stick) toBottom();
+    }
+
+    function emptyElement() {
+      const el = document.createElement("div");
+      el.className = "empty";
+      const seated = state.participants.filter(p => p.enabled);
+      const seats = seated.map((p, i) => {
+        const angle = (i / seated.length) * 2 * Math.PI - Math.PI / 2;
+        return `<div class="seat" title="${escapeHtml(p.name)}" style="left:${100 + 76 * Math.cos(angle)}px;top:${100 + 76 * Math.sin(angle)}px">${avatar(p.name)}</div>`;
+      }).join("");
+      el.innerHTML = `<div class="table">${seats}</div>
+        <h2>${seated.length ? "Start a roundtable" : "The table is empty"}</h2>
+        <p>${seated.length
+          ? `${escapeHtml(seated.map(p => p.name).join(", "))} ${seated.length > 1 ? "are" : "is"} ready. Bring them a topic below.`
+          : "Switch on at least one participant to begin."}</p>`;
+      return el;
+    }
+
+    function renderTurns() {
+      column.innerHTML = "";
+      if (!state.turns.length && !state.running) {
+        column.appendChild(emptyElement());
+        return;
+      }
+      for (const t of state.turns) {
+        const row = turnElement(t);
+        row.classList.add("static");
+        column.appendChild(row);
+      }
+      renderPending();
+      toBottom();
+    }
+
+    // ---- chats ----
+
+    function groupOf(seconds) {
+      const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      const age = Math.round((day(new Date()) - day(new Date(seconds * 1000))) / 86400000);
+      return age <= 0 ? "Today" : age === 1 ? "Yesterday" : age < 7 ? "This week" : "Earlier";
+    }
+
+    function renderChats() {
+      const list = $("chatList");
+      list.innerHTML = state.chats.length ? "" : '<div class="none">Your chats will be kept here.</div>';
+      let group = null;
+      for (const chat of state.chats) {
+        if (groupOf(chat.updated) !== group) {
+          group = groupOf(chat.updated);
+          list.insertAdjacentHTML("beforeend", `<div class="group">${group}</div>`);
+        }
+        const item = document.createElement("div");
+        item.className = `chat ${chat.id === state.chat_id ? "active" : ""}`;
+        const sure = sureChat === chat.id;
+        item.innerHTML = `
+          <button class="open" title="${escapeHtml(chat.title)}">${escapeHtml(chat.title)}</button>
+          <button class="del ${sure ? "sure" : ""}" aria-label="Delete ${escapeHtml(chat.title)}">${sure ? "Delete?" : "✕"}</button>`;
+        const [open, del] = item.querySelectorAll("button");
+        open.disabled = del.disabled = state.running;
+        open.addEventListener("click", () => {
+          hideError();
+          send(`/api/chats/${chat.id}/open`, {});
+        });
+        del.addEventListener("click", () => {
+          if (sureChat !== chat.id) { sureChat = chat.id; renderChats(); return; }
+          sureChat = null;
+          send(`/api/chats/${chat.id}`, undefined, "DELETE");
+        });
+        item.addEventListener("mouseleave", () => {
+          if (sureChat === chat.id) { sureChat = null; renderChats(); }
+        });
+        list.appendChild(item);
+      }
+    }
+
+    // ---- participants and settings ----
 
     function modelOptions(current) {
       const names = state.ollama_models.includes(current)
@@ -525,197 +483,168 @@
     }
 
     function renderParticipants() {
-      const container = document.getElementById("participantsList");
+      const container = $("participantsList");
       container.innerHTML = "";
       for (const p of state.participants) {
         const card = document.createElement("div");
-        card.className = "participant-card";
+        card.className = `participant-card ${p.enabled ? "" : "off"}`;
         const isBrowser = p.backend === "browser";
-        card.innerHTML = `
-          <div class="participant-info">
-            <div class="participant-name">
-              <span>${escapeHtml(p.name)}</span>
-              <span class="badge ${isBrowser ? "browser" : "ollama"}">${isBrowser ? "Browser" : "Ollama"}</span>
-            </div>
+        card.innerHTML = `${avatar(p.name)}
+          <div class="info">
+            <div class="name">${escapeHtml(p.name)}<span class="kind">${isBrowser ? "Browser" : "Local"}</span></div>
             ${isBrowser
-              ? (p.signed_in
-                ? `<div class="participant-sub">Signed in</div>`
-                : `<button class="btn signin-btn">Sign in</button>`)
+              ? (p.signed_in ? '<div class="sub">Signed in</div>' : '<button class="btn signin-btn">Sign in</button>')
               : `<select class="model-select" aria-label="Model for ${escapeHtml(p.name)}">${modelOptions(p.model)}</select>`}
           </div>
-          <label class="toggle">
-            <input type="checkbox" ${p.enabled ? "checked" : ""} />
-            <span class="slider"></span>
-          </label>
-        `;
-        const checkbox = card.querySelector("input");
-        checkbox.addEventListener("change", () => {
-          api("/api/settings", { participants: { [p.name]: checkbox.checked } })
-            .catch(e => showError(e.message));
-        });
-        const signIn = card.querySelector(".signin-btn");
-        if (signIn) signIn.addEventListener("click", () => openLogin(p.provider));
+          <input type="checkbox" class="switch" aria-label="${escapeHtml(p.name)} takes part" ${p.enabled ? "checked" : ""} />`;
+        const checkbox = card.querySelector(".switch");
+        checkbox.addEventListener("change", () =>
+          send("/api/settings", { participants: { [p.name]: checkbox.checked } }));
+        card.querySelector(".signin-btn")?.addEventListener("click", () => openLogin(p.provider));
         const select = card.querySelector("select");
-        if (select) {
-          select.addEventListener("change", () => {
-            api("/api/settings", { models: { [p.name]: select.value } })
-              .catch(e => showError(e.message));
-          });
-        }
+        select?.addEventListener("change", () =>
+          send("/api/settings", { models: { [p.name]: select.value } }));
         container.appendChild(card);
       }
     }
 
-    function renderMode() {
-      const isQuery = state.conversation.context_mode === "query";
-      document.getElementById("modeConversation").classList.toggle("active", !isQuery);
-      document.getElementById("modeQuery").classList.toggle("active", isQuery);
-      document.getElementById("modeHint").textContent = isQuery
-        ? "Simultaneous: every model answers at once, blind to the others. Replies show as they finish."
-        : "Live debate: each model sees earlier replies in the same round.";
-      document.getElementById("randomOrderRow").style.display = isQuery ? "none" : "";
-      document.getElementById("randomOrderInput").checked = state.conversation.random_order;
-      document.getElementById("autoRoundsInput").value = state.conversation.auto_rounds;
-      document.getElementById("maxSentencesInput").value = state.conversation.max_reply_sentences;
-      document.getElementById("tempInput").value = state.conversation.temperature;
-    }
-
-    function appendTurn(turn) {
-      emptyState.style.display = "none";
-      const isUser = turn.speaker === "User";
-      const row = document.createElement("div");
-      row.className = `turn ${isUser ? "user" : ""}`;
-      const name = turn.label || turn.speaker;
-      const initials = name.slice(0, 2).toUpperCase();
-      row.innerHTML = `
-        <div class="avatar">${escapeHtml(initials)}</div>
-        <div class="bubble">
-          <div class="speaker-line" title="${escapeHtml(turn.model || "")}">${escapeHtml(name)}</div>
-          <div>${escapeHtml(turn.content)}</div>
-        </div>
-      `;
-      feed.appendChild(row);
-      feed.scrollTop = feed.scrollHeight;
-    }
-
-    function renderTurns() {
-      feed.querySelectorAll(".turn").forEach(el => el.remove());
-      if (!state.turns.length) {
-        emptyState.style.display = "block";
-        return;
+    function renderSettings() {
+      const c = state.conversation;
+      const isQuery = c.context_mode === "query";
+      for (const [id, on] of [["modeConversation", !isQuery], ["modeQuery", isQuery]]) {
+        $(id).classList.toggle("active", on);
+        $(id).setAttribute("aria-pressed", on);
       }
-      emptyState.style.display = "none";
-      for (const t of state.turns) appendTurn(t);
+      $("modeHint").textContent = (isQuery
+        ? "Every model answers at once, without seeing the others."
+        : "Each model sees the earlier replies in the same round.") + " Enter sends, Shift+Enter adds a line.";
+      $("randomOrderRow").style.display = isQuery ? "none" : "";
+      $("randomOrderInput").checked = c.random_order;
+      $("autoRoundsInput").value = c.auto_rounds;
+      $("maxSentencesInput").value = c.max_reply_sentences;
+      $("tempInput").value = c.temperature;
     }
 
-    function updateStatus(running, thinking, loginActive) {
-      const busy = running || loginActive;
-      statusDot.classList.toggle("busy", busy);
-      if (loginActive) {
-        statusText.textContent = "Sign-in window open — it closes once you're signed in";
-      } else if (running && thinking && thinking.length) {
-        statusText.textContent = `Thinking: ${thinking.join(", ")}...`;
-      } else if (running) {
-        statusText.textContent = "Running round...";
-      } else {
-        statusText.textContent = "Ready";
-      }
-      sendBtn.disabled = busy;
-      resetBtn.disabled = busy;
-      continueBtn.disabled = busy || !state || !state.turns.length;
+    function updateStatus() {
+      const busy = state.running || state.login_active;
+      $("statusDot").classList.toggle("busy", busy);
+      let text = "Ready";
+      if (state.login_active) text = "Sign-in window open. It closes once you're signed in.";
+      else if (state.running && state.thinking.length) {
+        const writing = state.thinking.some(n => partials[n]);
+        text = `${state.thinking.join(", ")} ${state.thinking.length > 1 ? "are" : "is"} ${writing ? "replying" : "thinking"}…`;
+      } else if (state.running) text = "Running round…";
+      else if (state.thinking.length) text = `${state.thinking.join(", ")}…`;
+      $("statusText").textContent = text;
+      $("sendBtn").disabled = busy;
+      $("resetBtn").disabled = busy;
+      $("continueBtn").disabled = busy || !state.turns.length;
     }
 
     function applyState(next) {
       state = next;
+      partials = state.partials || {};
       renderParticipants();
-      renderMode();
+      renderSettings();
+      renderChats();
       renderTurns();
-      updateStatus(state.running, state.thinking, state.login_active);
+      updateStatus();
     }
 
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+    // ---- actions ----
+
+    function fitInput() {
+      promptInput.style.height = "auto";
+      promptInput.style.height = `${promptInput.scrollHeight}px`;
     }
 
     async function sendPrompt() {
       const msg = promptInput.value.trim();
-      if (!msg) return;
+      if (!msg || $("sendBtn").disabled) return;
       hideError();
       promptInput.value = "";
+      fitInput();
       try {
         await api("/api/round/start", { message: msg });
       } catch (e) {
         showError(e.message);
+        promptInput.value = msg;  // not sent, so don't lose it
+        fitInput();
       }
     }
 
-    async function openLogin(provider) {
+    function openLogin(provider) {
       hideError();
-      try {
-        await api("/api/login", { provider });
-      } catch (e) {
-        showError(e.message);
-      }
+      send("/api/login", { provider });
     }
 
-    sendBtn.addEventListener("click", sendPrompt);
+    $("sendBtn").addEventListener("click", sendPrompt);
+    promptInput.addEventListener("input", fitInput);
     promptInput.addEventListener("keydown", e => {
-      if (e.key === "Enter" && !e.shiftKey) {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
         sendPrompt();
       }
     });
-    continueBtn.addEventListener("click", () => {
-      hideError();
-      api("/api/round/next", {}).catch(e => showError(e.message));
+    $("continueBtn").addEventListener("click", () => { hideError(); send("/api/round/next", {}); });
+    $("resetBtn").addEventListener("click", () => { hideError(); send("/api/reset", {}); promptInput.focus(); });
+    $("dismissBtn").addEventListener("click", hideError);
+    $("bannerLoginBtn").addEventListener("click", () => {
+      if (pendingLoginProvider) openLogin(pendingLoginProvider);
     });
-    resetBtn.addEventListener("click", () => {
-      hideError();
-      api("/api/reset", {}).catch(e => showError(e.message));
+    $("panelBtn").addEventListener("click", () => {
+      // Narrow windows show the panel as a drawer; wide ones keep it as a column.
+      app.classList.toggle(matchMedia("(max-width: 1040px)").matches ? "drawer" : "no-panel");
     });
-
-    document.getElementById("modeConversation").addEventListener("click", () => {
-      api("/api/settings", { context_mode: "conversation" }).catch(e => showError(e.message));
+    // The drawer covers its own button, so a click beside it or Escape closes it.
+    document.querySelector(".main").addEventListener("click", e => {
+      if (!e.target.closest("#panelBtn")) app.classList.remove("drawer");
     });
-    document.getElementById("modeQuery").addEventListener("click", () => {
-      api("/api/settings", { context_mode: "query" }).catch(e => showError(e.message));
-    });
-    document.getElementById("randomOrderInput").addEventListener("change", e => {
-      api("/api/settings", { random_order: e.target.checked }).catch(err => showError(err.message));
-    });
-    document.getElementById("autoRoundsInput").addEventListener("change", e => {
-      api("/api/settings", { auto_rounds: Number(e.target.value) }).catch(err => showError(err.message));
-    });
-    document.getElementById("maxSentencesInput").addEventListener("change", e => {
-      api("/api/settings", { max_reply_sentences: Number(e.target.value) }).catch(err => showError(err.message));
-    });
-    document.getElementById("tempInput").addEventListener("change", e => {
-      api("/api/settings", { temperature: Number(e.target.value) }).catch(err => showError(err.message));
-    });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") app.classList.remove("drawer"); });
+    $("modeConversation").addEventListener("click", () => send("/api/settings", { context_mode: "conversation" }));
+    $("modeQuery").addEventListener("click", () => send("/api/settings", { context_mode: "query" }));
+    $("randomOrderInput").addEventListener("change", e => send("/api/settings", { random_order: e.target.checked }));
+    for (const [id, key] of [["autoRoundsInput", "auto_rounds"], ["maxSentencesInput", "max_reply_sentences"], ["tempInput", "temperature"]]) {
+      $(id).addEventListener("change", e => send("/api/settings", { [key]: Number(e.target.value) }));
+    }
 
     const es = new EventSource("/api/events");
     es.addEventListener("state", e => applyState(JSON.parse(e.data)));
+    es.addEventListener("chats", e => {
+      if (!state) return;
+      Object.assign(state, JSON.parse(e.data));
+      renderChats();
+    });
     es.addEventListener("turn", e => {
       const turn = JSON.parse(e.data);
-      if (state) state.turns.push(turn);
+      if (!state) return;
+      delete partials[turn.speaker];
+      state.turns.push(turn);
       appendTurn(turn);
     });
+    es.addEventListener("partial", e => {
+      const p = JSON.parse(e.data);
+      if (!state) return;
+      partials[p.speaker] = p.content;
+      renderPending();
+      updateStatus();
+    });
     es.addEventListener("status", e => {
+      if (!state) return;
       const s = JSON.parse(e.data);
-      if (state) {
-        state.running = s.running;
-        state.thinking = s.thinking;
-      }
-      updateStatus(s.running, s.thinking, state && state.login_active);
+      const startedOrStopped = s.running !== state.running;
+      state.running = s.running;
+      state.thinking = s.thinking;
+      // Someone who failed or finished drops their half-written reply.
+      for (const name of Object.keys(partials)) if (!s.thinking.includes(name)) delete partials[name];
+      if (startedOrStopped) renderChats();  // chats can't be switched mid-round
+      renderPending();
+      updateStatus();
     });
     es.addEventListener("login", e => {
-      const l = JSON.parse(e.data);
-      if (state) state.login_active = l.active;
-      updateStatus(state && state.running, state && state.thinking, l.active);
+      if (!state) return;
+      state.login_active = JSON.parse(e.data).active;
+      updateStatus();
     });
     es.addEventListener("error", e => {
       if (!e.data) return;

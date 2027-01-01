@@ -96,6 +96,7 @@ class Orchestrator:
         participant: Participant,
         history: str,
         delta_prompt: str | None = None,
+        on_partial=None,
     ) -> str:
         system = self._system_prompt(participant)
         prompt = self._prompt_from(history, participant)
@@ -106,6 +107,7 @@ class Orchestrator:
                 prompt=prompt,
                 temperature=self.cfg.conversation.temperature,
                 delta_prompt=delta_prompt,
+                **({"on_partial": lambda text: on_partial(participant, text)} if on_partial else {}),
             )
         return self.llm.generate(
             model=participant.model,
@@ -114,34 +116,35 @@ class Orchestrator:
             temperature=self.cfg.conversation.temperature,
         )
 
-    def one_turn(self, participant: Participant) -> str:
+    def one_turn(self, participant: Participant, on_partial=None) -> str:
         """Generate against the live transcript and append immediately."""
         history = self.transcript.as_text(self.cfg.conversation.context_turns)
         delta = self._delta_prompt(participant)
-        reply = self._generate(participant, history, delta_prompt=delta)
+        reply = self._generate(participant, history, delta_prompt=delta, on_partial=on_partial)
         self.transcript.add(participant.name, reply, *self.reply_info(participant))
         self._cursor[participant.name] = len(self.transcript.turns)
         return reply
 
-    def round(self, on_reply=None, on_thinking=None, on_error=None) -> None:
+    def round(self, on_reply=None, on_thinking=None, on_error=None, on_partial=None) -> None:
         """One full cycle through every active participant, honoring context_mode.
 
         on_reply(participant, text) is called after each turn (for printing/TTS/UI).
         on_thinking(participant) is called right before a participant generates.
         on_error(participant, exception) is called when one fails; the others still
         take their turns. Without it, the first failure is raised.
+        on_partial(participant, text) gets a reply's text so far while it is written.
         """
         if self.cfg.conversation.context_mode == "query":
-            self._round_query(on_reply, on_thinking, on_error)
+            self._round_query(on_reply, on_thinking, on_error, on_partial)
         else:
-            self._round_conversation(on_reply, on_thinking, on_error)
+            self._round_conversation(on_reply, on_thinking, on_error, on_partial)
 
-    def _round_conversation(self, on_reply=None, on_thinking=None, on_error=None) -> None:
+    def _round_conversation(self, on_reply=None, on_thinking=None, on_error=None, on_partial=None) -> None:
         for participant in self._speaking_order():
             if on_thinking:
                 on_thinking(participant)
             try:
-                reply = self.one_turn(participant)  # appended live → next agent sees it
+                reply = self.one_turn(participant, on_partial)  # appended live → next agent sees it
             except Exception as e:  # noqa: BLE001
                 if not on_error:
                     raise
@@ -150,7 +153,7 @@ class Orchestrator:
             if on_reply:
                 on_reply(participant, reply)
 
-    def _round_query(self, on_reply=None, on_thinking=None, on_error=None) -> None:
+    def _round_query(self, on_reply=None, on_thinking=None, on_error=None, on_partial=None) -> None:
         # Freeze the transcript; everyone answers this same state blindly.
         frozen_len = len(self.transcript.turns)
         frozen = self.transcript.as_text(self.cfg.conversation.context_turns)
@@ -170,7 +173,9 @@ class Orchestrator:
 
         def ask(participant: Participant) -> None:
             try:
-                reply = self._generate(participant, frozen, delta_prompt=deltas[participant.name])
+                reply = self._generate(
+                    participant, frozen, delta_prompt=deltas[participant.name], on_partial=on_partial
+                )
             except Exception as e:  # noqa: BLE001
                 reply = e
             done.put((participant.name, reply))
@@ -183,7 +188,11 @@ class Orchestrator:
                 done.put((name, reply))
 
             try:
-                self.llm.browser.generate_batch(browser_reqs, on_result=report)
+                streaming = {}
+                if on_partial:
+                    by_name = {p.name: p for p in browser_parts}
+                    streaming["on_partial"] = lambda name, text: on_partial(by_name[name], text)
+                self.llm.browser.generate_batch(browser_reqs, on_result=report, **streaming)
             except Exception as e:  # noqa: BLE001
                 for p in browser_parts:
                     if p.name not in reported:

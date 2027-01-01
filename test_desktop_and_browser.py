@@ -17,7 +17,7 @@ from multivoice.browser.session import wait_for_sign_in
 from multivoice.browser.client import BrowserLLM, _TabState
 from multivoice.config import BrowserSettings, Config, ConversationSettings, Participant, load_config
 from multivoice.desktop.server import SettingsUpdate, create_app
-from multivoice.llm import LLM, LLMRouter
+from multivoice.llm import LLM, LLMRouter, SlowReplyError
 from multivoice.local_models import name_after_models, use_downloaded_models
 from multivoice.orchestrator import Orchestrator
 from multivoice.transcript import Transcript
@@ -408,6 +408,125 @@ def test_conversation_order_is_shuffled_each_round_without_back_to_back_turns() 
     cfg.conversation.random_order = False
     orch.round()
     assert [t.speaker for t in transcript.turns[-3:]] == ["A", "B", "C"]
+
+
+def _finish_round(ctrl) -> None:
+    for _ in range(500):
+        if not ctrl.running:
+            return
+        time.sleep(0.01)
+    raise AssertionError("the round never finished")
+
+
+class StreamingOllama(FakeOllama):
+    def generate(self, model, system, prompt, temperature=0.8, on_delta=None) -> str:
+        on_delta("Hel")
+        on_delta("Hello")
+        return "Hello"
+
+
+def _local_app(data_dir):
+    cfg = Config(participants=[Participant(name=n, key=n, model="gemma3:12b", persona=f"You are {n}.") for n in "AB"])
+    cfg.conversation.random_order = False
+    app = create_app(cfg, data_dir=data_dir)
+    ctrl = app.state.controller
+    ctrl.ollama = StreamingOllama()
+    ctrl.router.ollama = ctrl.ollama
+    return ctrl, TestClient(app)
+
+
+@pytest.mark.parametrize("mode", ["conversation", "query"])
+def test_chats_and_settings_survive_a_restart(tmp_path, mode: str) -> None:
+    ctrl, client = _local_app(tmp_path)
+    client.post("/api/settings", json={"context_mode": mode, "auto_rounds": 2, "participants": {"B": False}})
+    client.post("/api/round/start", json={"message": "Tea or coffee?"})
+    _finish_round(ctrl)
+    first = ctrl.snapshot()
+    assert [t["speaker"] for t in first["turns"]] == ["User", "A", "A"]
+
+    again, client = _local_app(tmp_path)  # as after quitting and reopening
+    state = client.get("/api/state").json()
+    assert state["turns"] == first["turns"]
+    assert [c["title"] for c in state["chats"]] == ["Tea or coffee?"]
+    assert state["conversation"]["context_mode"] == mode
+    assert state["conversation"]["auto_rounds"] == 2
+    assert [p["enabled"] for p in state["participants"]] == [True, False]
+    # Settings never touched in the app still come from config.yaml.
+    assert "temperature" not in again.store.settings()["conversation"]
+
+    assert client.post("/api/reset").json()["turns"] == []
+    client.post("/api/round/start", json={"message": "Cats or dogs?"})
+    _finish_round(again)
+    state = client.get("/api/state").json()
+    assert [c["title"] for c in state["chats"]] == ["Cats or dogs?", "Tea or coffee?"]
+
+    old = state["chats"][1]["id"]
+    assert client.post(f"/api/chats/{old}/open").json()["turns"] == first["turns"]
+    left = client.delete(f"/api/chats/{old}").json()
+    assert left["turns"] == [] and [c["title"] for c in left["chats"]] == ["Cats or dogs?"]
+    assert client.post(f"/api/chats/{old}/open").status_code == 404
+    assert _local_app(tmp_path)[0].transcript.is_empty()
+
+
+def test_damaged_or_foreign_files_are_ignored(tmp_path) -> None:
+    (tmp_path / "chats").mkdir()
+    (tmp_path / "chats" / ("a" * 32 + ".json")).write_text("{not json")
+    (tmp_path / "settings.json").write_text("[]")
+    (tmp_path / "secret.json").write_text('{"turns": []}')
+    ctrl, client = _local_app(tmp_path)
+    assert client.get("/api/state").json()["chats"] == []
+    assert ctrl.store.load_chat("../secret") is None
+
+
+def test_replies_are_streamed_to_the_page() -> None:
+    ctrl, client = _local_app(None)
+    events = ctrl.subscribe()
+    client.post("/api/round/start", json={"message": "Hi"})
+    _finish_round(ctrl)
+    sent = []
+    while not events.empty():
+        kind, data = events.get().split("\n")[:2]
+        sent.append((kind.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
+    first_partial = next(i for i, (kind, _) in enumerate(sent) if kind == "partial")
+    first_reply = next(i for i, (kind, d) in enumerate(sent) if kind == "turn" and d["speaker"] == "A")
+    assert first_partial < first_reply
+    assert sent[first_partial][1] == {"speaker": "A", "content": "Hel"}
+    assert ctrl.snapshot()["partials"] == {}
+
+
+@pytest.mark.parametrize("delay", [0.0, 0.2])
+def test_a_streamed_local_reply_grows_and_still_has_a_time_limit(delay: float) -> None:
+    class Ollama(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["Content-Length"]))
+            try:
+                self.send_response(200)
+                self.end_headers()
+                for piece, done in (("", False), ("Hello", False), (" there", False), ("!", True)):
+                    line = {"model": "m", "message": {"role": "assistant", "content": piece}, "done": done}
+                    self.wfile.write((json.dumps(line) + "\n").encode())
+                    self.wfile.flush()
+                    time.sleep(delay)
+            except OSError:  # the client has given up
+                pass
+
+        def log_message(self, *args) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Ollama)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        llm = LLM(f"http://127.0.0.1:{server.server_port}", timeout=0.3)
+        seen: list[str] = []
+        if delay:  # each piece arrives in time, but the whole reply does not
+            with pytest.raises(SlowReplyError):
+                llm.generate("m", "s", "p", on_delta=seen.append)
+            assert seen[0] == "Hello" and "Hello there!" not in seen
+        else:
+            assert llm.generate("m", "s", "p", on_delta=seen.append) == "Hello there!"
+            assert seen == ["Hello", "Hello there", "Hello there!"]
+    finally:
+        server.shutdown()
 
 
 if __name__ == "__main__":

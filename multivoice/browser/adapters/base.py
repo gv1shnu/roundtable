@@ -106,6 +106,7 @@ class SiteAdapter(ABC):
         prev_count: int,
         timeout_seconds: int = 120,
         poll_interval_ms: int = 500,
+        on_partial=None,
     ) -> str:
         """Poll until streaming stops and the extracted reply text stabilizes."""
         deadline = time.monotonic() + timeout_seconds
@@ -117,6 +118,8 @@ class SiteAdapter(ABC):
             self.check_ready(page)
             generating = self.is_generating(page)
             text = self.extract_latest_reply(page, prev_count).strip()
+            if on_partial and text and text != last_text:
+                on_partial(text)
 
             if text and not generating:
                 if text == last_text:
