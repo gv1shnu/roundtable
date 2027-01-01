@@ -16,6 +16,7 @@ class Participant:
     backend: str = "ollama"        # "ollama" | "browser"
     provider: str | None = None    # "gemini" | "chatgpt" | "claude" (when backend == "browser")
     enabled: bool = True
+    key: str = ""  # the name in config.yaml, which stays put when the app renames it
 
 
 @dataclass
@@ -70,6 +71,7 @@ def load_config(path: str | Path) -> Config:
             backend=p.get("backend", "ollama"),
             provider=p.get("provider"),
             enabled=p.get("enabled", True),
+            key=p["name"],
         )
         for p in data.get("participants", [])
     ]

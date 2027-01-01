@@ -5,6 +5,7 @@ import asyncio
 import json
 import queue
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
@@ -19,7 +20,8 @@ from ..config import Config
 from ..llm import LLM, LLMRouter
 from ..local_models import chat_models, name_after_models
 from ..orchestrator import Orchestrator
-from ..transcript import Transcript
+from ..transcript import Transcript, Turn
+from .store import Store
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -46,7 +48,7 @@ class LoginRequest(BaseModel):
 class RoundtableController:
     """Thread-safe controller bridging FastAPI, Orchestrator, and SSE clients."""
 
-    def __init__(self, cfg: Config, say=None):
+    def __init__(self, cfg: Config, say=None, data_dir: Path | None = None):
         self.cfg = cfg
         self.say = say
         self._speech = ThreadPoolExecutor(max_workers=1, thread_name_prefix="speech")
@@ -61,6 +63,87 @@ class RoundtableController:
         self.login_active = False
         self.thinking: list[str] = []
         self._subscribers: list[queue.Queue[str]] = []
+
+        self.partials: dict[str, str] = {}  # replies still being written, by name
+        # Query mode shows replies before the transcript gets them.
+        self._pending: list[Turn] = []
+        # Without a data_dir nothing is read from or written to disk.
+        self.store = Store(data_dir) if data_dir else None
+        self.chat_id: str | None = None
+        if self.store:
+            self._restore()
+
+    def _restore(self) -> None:
+        """Put back the settings and the chat from the last run."""
+        saved = self.store.settings()
+        conv = saved.get("conversation", {})
+        self._apply_conversation(SettingsUpdate.model_validate(conv))
+        installed = self.ollama.available_models() if saved.get("participants") else []
+        renamed = False
+        for p in self.cfg.participants:
+            mine = saved.get("participants", {}).get(p.key or p.name, {})
+            if "enabled" in mine:
+                p.enabled = bool(mine["enabled"])
+            # A model that has since been deleted leaves the configured one in place.
+            if p.backend == "ollama" and mine.get("model") in installed:
+                p.model = mine["model"]
+                renamed = True
+        if renamed:
+            name_after_models(self.cfg)
+        if chat := self.store.load_chat(saved.get("current_chat") or ""):
+            self._load_turns(chat)
+
+    def _load_turns(self, chat: dict[str, Any]) -> None:
+        self.chat_id = chat["id"]
+        self.transcript.turns[:] = [
+            Turn(t["speaker"], t["content"], t.get("label"), t.get("model")) for t in chat["turns"]
+        ]
+
+    def _turns(self) -> list[dict[str, Any]]:
+        return [asdict(t) for t in [*self.transcript.turns, *self._pending]]
+
+    def _save_chat(self) -> None:
+        if not self.store or self.transcript.is_empty():
+            return
+        try:
+            chat_id = self.store.save_chat(self.chat_id, self._turns())
+            if chat_id != self.chat_id:
+                self.chat_id = chat_id
+                self._remember(current_chat=chat_id)
+                self._emit("chats", {"chats": self.store.chats(), "chat_id": chat_id})
+        except OSError as e:  # a full disk must not stop the discussion
+            self._emit("error", {"message": f"Couldn't save this chat: {e}", "needs_login": False})
+
+    def _remember(self, *, conversation=None, participants=None, **other) -> None:
+        """Keep only what was changed in the app, so config.yaml still rules the rest."""
+        if not self.store:
+            return
+        saved = self.store.settings()
+        saved.setdefault("conversation", {}).update(conversation or {})
+        for key, changes in (participants or {}).items():
+            saved.setdefault("participants", {}).setdefault(key, {}).update(changes)
+        saved.update(other)
+        try:
+            self.store.save_settings(saved)
+        except OSError as e:
+            self._emit("error", {"message": f"Couldn't save settings: {e}", "needs_login": False})
+
+    def _apply_conversation(self, req: SettingsUpdate) -> dict[str, Any]:
+        """Apply the round settings that are valid, and return them."""
+        changed: dict[str, Any] = {}
+        if req.context_mode in ("conversation", "query"):
+            changed["context_mode"] = req.context_mode
+        if req.random_order is not None:
+            changed["random_order"] = req.random_order
+        if req.auto_rounds is not None and req.auto_rounds >= 1:
+            changed["auto_rounds"] = req.auto_rounds
+        if req.max_reply_sentences is not None and req.max_reply_sentences >= 1:
+            changed["max_reply_sentences"] = req.max_reply_sentences
+        if req.temperature is not None:
+            changed["temperature"] = float(req.temperature)
+        for name, value in changed.items():
+            setattr(self.cfg.conversation, name, value)
+        return changed
 
     def _emit(self, event: str, data: dict[str, Any]) -> None:
         payload = f"event: {event}\ndata: {json.dumps(data)}\n\n"
@@ -94,10 +177,10 @@ class RoundtableController:
                 "headless": self.cfg.browser.headless,
                 "timeout_seconds": self.cfg.browser.timeout_seconds,
             },
-            "turns": [
-                {"speaker": t.speaker, "content": t.content, "label": t.label, "model": t.model}
-                for t in self.transcript.turns
-            ],
+            "turns": self._turns(),
+            "partials": dict(self.partials),
+            "chats": self.store.chats() if self.store else [],
+            "chat_id": self.chat_id,
             "running": self.running,
             "login_active": self.login_active,
             "thinking": list(self.thinking),
@@ -105,16 +188,8 @@ class RoundtableController:
         }
 
     def update_settings(self, req: SettingsUpdate) -> dict[str, Any]:
-        if req.context_mode in ("conversation", "query"):
-            self.cfg.conversation.context_mode = req.context_mode
-        if req.random_order is not None:
-            self.cfg.conversation.random_order = req.random_order
-        if req.auto_rounds is not None and req.auto_rounds >= 1:
-            self.cfg.conversation.auto_rounds = req.auto_rounds
-        if req.max_reply_sentences is not None and req.max_reply_sentences >= 1:
-            self.cfg.conversation.max_reply_sentences = req.max_reply_sentences
-        if req.temperature is not None:
-            self.cfg.conversation.temperature = float(req.temperature)
+        changed = self._apply_conversation(req)
+        mine: dict[str, dict] = {}
         if req.headless is not None and req.headless != self.cfg.browser.headless:
             self.cfg.browser.headless = req.headless
             if not self.running:
@@ -124,6 +199,7 @@ class RoundtableController:
             for p in self.cfg.participants:
                 if p.backend == "ollama" and req.models.get(p.name) in installed:
                     p.model = req.models[p.name]
+                    mine.setdefault(p.key or p.name, {})["model"] = p.model
             name_after_models(self.cfg)
         if req.participants:
             newly_enabled_browser = []
@@ -132,6 +208,7 @@ class RoundtableController:
                     new_val = bool(req.participants[p.name])
                     was_enabled = p.enabled
                     p.enabled = new_val
+                    mine.setdefault(p.key or p.name, {})["enabled"] = new_val
                     if new_val and not was_enabled and p.backend == "browser":
                         newly_enabled_browser.append(p)
             for p in newly_enabled_browser:
@@ -141,6 +218,7 @@ class RoundtableController:
                     args=(p.name, provider),
                     daemon=True,
                 ).start()
+        self._remember(conversation=changed, participants=mine)
         state = self.snapshot()
         self._emit("state", state)
         return state
@@ -179,19 +257,36 @@ class RoundtableController:
             if text:
                 self.transcript.add("User", text)
                 self._emit("turn", {"speaker": "User", "content": text})
+            self._save_chat()
 
         self._emit("status", {"running": True, "thinking": []})
         threading.Thread(target=self._run_rounds, daemon=True).start()
 
     def _run_rounds(self) -> None:
         challenged = False
+        query = False
         try:
             def on_thinking(participant) -> None:
                 if participant.name not in self.thinking:
                     self.thinking.append(participant.name)
                 self._emit("status", {"running": True, "thinking": list(self.thinking)})
 
+            shown: dict[str, float] = {}
+
+            def on_partial(participant, text: str) -> None:
+                self.partials[participant.name] = text
+                # A model can send dozens of pieces a second; the screen needs fewer.
+                now = time.monotonic()
+                if now - shown.get(participant.name, 0) >= 0.05:
+                    shown[participant.name] = now
+                    self._emit("partial", {"speaker": participant.name, "content": text})
+
             def on_reply(participant, text: str) -> None:
+                self.partials.pop(participant.name, None)
+                if query:
+                    label, model = self.orch.reply_info(participant)
+                    self._pending.append(Turn(participant.name, text.strip(), label, model))
+                self._save_chat()
                 if participant.name in self.thinking:
                     self.thinking.remove(participant.name)
                 label, model = self.orch.reply_info(participant)
@@ -219,6 +314,7 @@ class RoundtableController:
             def on_error(participant, exc: Exception) -> None:
                 nonlocal challenged
                 challenged = challenged or isinstance(exc, ChallengeRequiredError)
+                self.partials.pop(participant.name, None)
                 if participant.name in self.thinking:
                     self.thinking.remove(participant.name)
                 browser = isinstance(exc, BrowserAutomationError)
@@ -235,13 +331,23 @@ class RoundtableController:
                 self._emit("status", {"running": True, "thinking": list(self.thinking)})
 
             for _ in range(self.cfg.conversation.auto_rounds):
-                self.orch.round(on_reply=on_reply, on_thinking=on_thinking, on_error=on_error)
+                # Read once per round: the switch can be flipped while one runs.
+                query = self.cfg.conversation.context_mode == "query"
+                self.orch.round(
+                    on_reply=on_reply, on_thinking=on_thinking, on_error=on_error, on_partial=on_partial
+                )
+                self._pending.clear()  # the transcript has them now
         except Exception as exc:  # noqa: BLE001
             self._emit("error", {"message": str(exc), "needs_login": False})
         finally:
             if challenged and self.cfg.browser.headless:
                 self._show_browser_window()  # so the next message can be checked by hand
+            # If the round broke off, keep what was already shown.
+            self.transcript.turns.extend(self._pending)
+            self._pending.clear()
+            self._save_chat()
             self.thinking.clear()
+            self.partials.clear()
             self.running = False
             self._emit("status", {"running": False, "thinking": []})
             self._emit("state", self.snapshot())  # who is signed in may have changed
@@ -268,12 +374,43 @@ class RoundtableController:
 
         threading.Thread(target=_worker, daemon=True).start()
 
+    def _require_idle(self) -> None:
+        if self.running:
+            raise HTTPException(status_code=409, detail="Wait for the active round to finish.")
+
+    def _switched_chat(self) -> dict[str, Any]:
+        self.orch.reset_session()  # web tabs start over and are sent the history
+        self._remember(current_chat=self.chat_id)
+        state = self.snapshot()
+        self._emit("state", state)
+        return state
+
     def reset(self) -> dict[str, Any]:
+        """Start a new chat. The one on screen stays in the list."""
         with self._lock:
-            if self.running:
-                raise HTTPException(status_code=409, detail="Cannot reset while a round is running.")
+            self._require_idle()
             self.transcript.turns.clear()
-            self.orch.reset_session()
+            self.chat_id = None
+            return self._switched_chat()
+
+    def open_chat(self, chat_id: str) -> dict[str, Any]:
+        with self._lock:
+            self._require_idle()
+            chat = self.store.load_chat(chat_id) if self.store else None
+            if not chat:
+                raise HTTPException(status_code=404, detail="That chat no longer exists.")
+            self._load_turns(chat)
+            return self._switched_chat()
+
+    def delete_chat(self, chat_id: str) -> dict[str, Any]:
+        with self._lock:
+            self._require_idle()
+            if not self.store or not self.store.delete_chat(chat_id):
+                raise HTTPException(status_code=404, detail="That chat no longer exists.")
+            if chat_id == self.chat_id:
+                self.transcript.turns.clear()
+                self.chat_id = None
+                return self._switched_chat()
             state = self.snapshot()
             self._emit("state", state)
             return state
@@ -288,9 +425,9 @@ class RoundtableController:
             self._subscribers.remove(q)
 
 
-def create_app(cfg: Config, say=None) -> FastAPI:
+def create_app(cfg: Config, say=None, data_dir: Path | None = None) -> FastAPI:
     app = FastAPI(title="Roundtable Desktop")
-    ctrl = RoundtableController(cfg, say=say)
+    ctrl = RoundtableController(cfg, say=say, data_dir=data_dir)
     app.state.controller = ctrl
 
     @app.get("/", response_class=HTMLResponse)
@@ -323,6 +460,14 @@ def create_app(cfg: Config, say=None) -> FastAPI:
     @app.post("/api/reset")
     def post_reset() -> dict[str, Any]:
         return ctrl.reset()
+
+    @app.post("/api/chats/{chat_id}/open")
+    def post_open_chat(chat_id: str) -> dict[str, Any]:
+        return ctrl.open_chat(chat_id)
+
+    @app.delete("/api/chats/{chat_id}")
+    def delete_chat(chat_id: str) -> dict[str, Any]:
+        return ctrl.delete_chat(chat_id)
 
     @app.get("/api/events")
     async def events():

@@ -57,7 +57,7 @@ def launch_desktop(cfg: Config, say=None, port: int | None = None) -> int:
     """Start the local server and open the desktop app window."""
     chosen_port = port or _find_free_port()
     url = f"http://127.0.0.1:{chosen_port}"
-    app = create_app(cfg, say=say)
+    app = create_app(cfg, say=say, data_dir=Path.home() / ".roundtable" / "desktop")
 
     server = uvicorn.Server(
         uvicorn.Config(app, host="127.0.0.1", port=chosen_port, log_level="warning")

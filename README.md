@@ -28,6 +28,7 @@ talking to itself.
 
 - Multiple local models in one conversation, round-robin turns
 - Type your prompts; interject at any point
+- Desktop app with replies that appear as they are written, and saved chats and settings
 - Optional voice input (Whisper) and voice output (Kokoro, GPU-accelerated)
 - Two context modes: real-time debate, or independent answers revealed each round
 - Personas, voices, models, and pacing all set in one YAML file
@@ -106,8 +107,13 @@ python run.py --login  # open a browser window to sign in to Gemini / ChatGPT / 
 ```
 
 Type a topic to start. In the Desktop App, you can toggle local Ollama and
-browser-automated frontier participants, switch between `conversation` and `query`
-modes, and sign in to browser providers from the sidebar.
+browser-automated frontier participants and sign in to browser providers in the
+panel on the right, and switch between `conversation` and `query` modes at the top.
+
+Replies appear as they are written. The app keeps your chats, listed on the left,
+and the settings you change in it, in `~/.roundtable/desktop`. A setting you have
+changed there wins over `config.yaml`; delete `settings.json` in that folder to go
+back to the file.
 
 ## Configuration
 
