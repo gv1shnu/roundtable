@@ -161,6 +161,18 @@
     .note { font-size: 11.5px; color: var(--muted); margin: 9px 0 0; }
     .panel-toggle { display: flex; align-items: center; gap: 6px; }
 
+    .welcome { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 22px 24px; background: var(--side); color: var(--text); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+    .welcome::backdrop { background: rgba(0, 0, 0, 0.55); }
+    .welcome h2 { margin: 0 0 6px; font-size: 19px; letter-spacing: -0.015em; }
+    .welcome > p { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+    .account { display: flex; gap: 12px; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+    .account .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 5px 0 6px; }
+    .account .ok { color: var(--ok); font-size: 12.5px; font-weight: 600; }
+    .fine { margin: 0; font-size: 11.5px; color: var(--muted); }
+    .welcome .problem { color: var(--danger); white-space: pre-line; }
+    .welcome footer { display: flex; justify-content: flex-end; margin-top: 14px; }
+    .connect-btn { margin-top: 10px; }
+
     @media (max-width: 1040px) {
       .app, .app.no-panel { grid-template-columns: 210px minmax(0, 1fr); }
       .panel { position: fixed; z-index: 2; top: 0; right: 0; bottom: 0; width: 292px; box-shadow: var(--shadow); }
@@ -225,6 +237,7 @@
       <section>
         <h3>At the table</h3>
         <div class="participants" id="participantsList"></div>
+        <button class="btn connect-btn" id="connectBtn">Connect accounts</button>
         <p class="note">
           Browser participants are automated on your own account. The providers' terms
           may not allow this, and your account could be limited or banned.
@@ -242,6 +255,18 @@
       </section>
     </aside>
   </div>
+
+  <dialog class="welcome" id="welcome" aria-labelledby="welcomeTitle">
+    <h2 id="welcomeTitle">Connect your accounts</h2>
+    <p>This step is optional, and local models work without any account. Sign in or sign up
+      once on each site's own page. The sign-in is kept on this computer, in a browser
+      profile separate from your everyday browser.</p>
+    <div id="accounts"></div>
+    <p class="fine">If Google won't sign you in from this window, use an email address
+      instead, where the site offers it.</p>
+    <p class="fine problem" id="welcomeProblem" role="alert"></p>
+    <footer><button class="btn primary" id="welcomeDone">Done</button></footer>
+  </dialog>
 
   <script>
     const $ = id => document.getElementById(id);
@@ -335,7 +360,10 @@
       }
       return res.json();
     }
-    const send = (path, body, method) => api(path, body, method).catch(e => showError(e.message));
+    const send = (path, body, method) => api(path, body, method).catch(e => {
+      showError(e.message);
+      if ($("welcome").open) $("welcomeProblem").textContent = e.message;
+    });
 
     // ---- conversation ----
 
@@ -470,6 +498,66 @@
       }
     }
 
+    // ---- first-run screen ----
+
+    const SITES = {
+      chatgpt: { title: "ChatGPT", guest: true },
+      gemini: { title: "Gemini", guest: true,
+        risk: " This is your Google account, so more than Gemini could be affected." },
+      claude: { title: "Claude", guest: false },
+    };
+    let connecting = null;  // the site whose sign-in window is open
+    let tried = null;       // the last one opened, to say if it didn't work
+
+    function renderWelcome() {
+      const box = $("accounts");
+      box.innerHTML = "";
+      for (const p of state.participants) {
+        const site = p.backend === "browser" && SITES[p.provider];
+        if (!site) continue;
+        const card = document.createElement("div");
+        card.className = "account";
+        const waiting = state.login_active && connecting === p.provider;
+        const note = waiting ? "Finish in the window that opened. It closes once you're signed in."
+          : p.signed_in ? ""
+          : tried === p.provider && !state.login_active ? "Not signed in yet."
+          : site.guest ? "Also works without an account." : "Needs an account.";
+        card.innerHTML = `${avatar(p.name)}
+          <div class="info">
+            <div class="name">${site.title}</div>
+            <div class="sub">${note}</div>
+            <div class="actions">
+              ${p.signed_in ? '<span class="ok">Signed in</span>'
+                : '<button class="btn primary signin">Sign in or sign up</button>'}
+              ${p.signed_in || !site.guest ? ""
+                : p.enabled ? '<span class="sub">Taking part as a guest</span>'
+                : '<button class="btn guest">Use without an account</button>'}
+            </div>
+            <p class="fine">${site.title}'s terms may not allow an app to use it this way.
+              Your account could be limited or banned.${site.risk || ""}</p>
+          </div>`;
+        const signin = card.querySelector(".signin");
+        if (signin) {
+          signin.disabled = state.login_active || state.running;
+          signin.addEventListener("click", () => {
+            connecting = tried = p.provider;
+            $("welcomeProblem").textContent = "";
+            openLogin(p.provider, true);
+          });
+        }
+        card.querySelector(".guest")?.addEventListener("click", () =>
+          send("/api/settings", { participants: { [p.name]: true } }));
+        box.appendChild(card);
+      }
+    }
+
+    function openWelcome() {
+      tried = null;
+      $("welcomeProblem").textContent = "";
+      renderWelcome();
+      if (!$("welcome").open) $("welcome").showModal();
+    }
+
     // ---- participants and settings ----
 
     function modelOptions(current) {
@@ -549,6 +637,8 @@
       renderChats();
       renderTurns();
       updateStatus();
+      if (state.welcome && !$("welcome").open) openWelcome();
+      else renderWelcome();
     }
 
     // ---- actions ----
@@ -573,9 +663,9 @@
       }
     }
 
-    function openLogin(provider) {
+    function openLogin(provider, join = false) {
       hideError();
-      send("/api/login", { provider });
+      send("/api/login", { provider, join });
     }
 
     $("sendBtn").addEventListener("click", sendPrompt);
@@ -592,6 +682,10 @@
     $("bannerLoginBtn").addEventListener("click", () => {
       if (pendingLoginProvider) openLogin(pendingLoginProvider);
     });
+    $("connectBtn").addEventListener("click", openWelcome);
+    $("welcomeDone").addEventListener("click", () => $("welcome").close());
+    // Done and Escape both count as seen, so it doesn't come back at every start.
+    $("welcome").addEventListener("close", () => send("/api/welcome/done", {}));
     $("panelBtn").addEventListener("click", () => {
       // Narrow windows show the panel as a drawer; wide ones keep it as a column.
       app.classList.toggle(matchMedia("(max-width: 1040px)").matches ? "drawer" : "no-panel");
@@ -645,11 +739,14 @@
       if (!state) return;
       state.login_active = JSON.parse(e.data).active;
       updateStatus();
+      renderWelcome();
     });
     es.addEventListener("error", e => {
       if (!e.data) return;
       const err = JSON.parse(e.data);
       showError(err.message, err.needs_login ? err.provider : null);
+      // The banner is hidden behind the first-run screen.
+      if ($("welcome").open) $("welcomeProblem").textContent = err.message;
     });
   </script>
 </body>

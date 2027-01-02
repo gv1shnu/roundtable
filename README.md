@@ -23,6 +23,9 @@ talking to itself.
 > ChatGPT and Gemini work without signing in. Use **Sign in** on a participant's card to
 > use your account, which also keeps the discussion in your own chat history. Claude
 > needs an account.
+>
+> The desktop app offers this once, on a first-run screen where you can sign in or sign up on
+> each site's own page. You can reopen it with **Connect accounts**.
 
 ## Features
 

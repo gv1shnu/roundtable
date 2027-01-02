@@ -43,6 +43,7 @@ class MessageRequest(BaseModel):
 
 class LoginRequest(BaseModel):
     provider: str | None = None
+    join: bool = False  # once signed in, give that participant a seat
 
 
 class RoundtableController:
@@ -183,9 +184,35 @@ class RoundtableController:
             "chat_id": self.chat_id,
             "running": self.running,
             "login_active": self.login_active,
+            "welcome": self._needs_welcome(),
             "thinking": list(self.thinking),
             "ollama_models": sorted(chat_models(self.ollama.available_models())),
         }
+
+    def _needs_welcome(self) -> bool:
+        """The first-run screen: until it is closed once, or a web account is connected."""
+        web = [p for p in self.cfg.participants if p.backend == "browser"]
+        if not self.store or not web or self.store.settings().get("welcomed"):
+            return False
+        signed_in = getattr(self.browser, "signed_in", ())
+        return not any((p.provider or p.model) in signed_in for p in web)
+
+    def finish_welcome(self) -> dict[str, Any]:
+        self._remember(welcomed=True)
+        state = self.snapshot()
+        self._emit("state", state)
+        return state
+
+    def _seat(self, provider: str) -> None:
+        """Switch on the participant whose account was just connected."""
+        if provider not in getattr(self.browser, "signed_in", ()):
+            return
+        mine: dict[str, dict] = {}
+        for p in self.cfg.participants:
+            if p.backend == "browser" and (p.provider or p.model) == provider:
+                p.enabled = True
+                mine[p.key or p.name] = {"enabled": True}
+        self._remember(participants=mine)
 
     def update_settings(self, req: SettingsUpdate) -> dict[str, Any]:
         changed = self._apply_conversation(req)
@@ -352,7 +379,7 @@ class RoundtableController:
             self._emit("status", {"running": False, "thinking": []})
             self._emit("state", self.snapshot())  # who is signed in may have changed
 
-    def open_login(self, provider: str | None = None) -> None:
+    def open_login(self, provider: str | None = None, join: bool = False) -> None:
         with self._lock:
             if self.running:
                 raise HTTPException(status_code=409, detail="Wait for the active round to finish.")
@@ -365,6 +392,8 @@ class RoundtableController:
         def _worker() -> None:
             try:
                 self.browser.open_login_window(provider)
+                if join and provider:
+                    self._seat(provider)
             except Exception as exc:  # noqa: BLE001
                 self._emit("error", {"message": f"Login window error: {exc}", "needs_login": False})
             finally:
@@ -454,8 +483,12 @@ def create_app(cfg: Config, say=None, data_dir: Path | None = None) -> FastAPI:
 
     @app.post("/api/login")
     def post_login(req: LoginRequest) -> dict[str, str]:
-        ctrl.open_login(req.provider)
+        ctrl.open_login(req.provider, req.join)
         return {"status": "login_opened"}
+
+    @app.post("/api/welcome/done")
+    def post_welcome_done() -> dict[str, Any]:
+        return ctrl.finish_welcome()
 
     @app.post("/api/reset")
     def post_reset() -> dict[str, Any]:

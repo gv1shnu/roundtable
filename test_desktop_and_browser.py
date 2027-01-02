@@ -547,3 +547,37 @@ if __name__ == "__main__":
 
     test_a_slow_local_model_is_skipped_and_the_others_still_reply()
     print("[desktop & browser tests OK]")
+
+
+def test_first_run_screen_shows_until_closed(tmp_path) -> None:
+    app = create_app(_web("A", mode="conversation"), data_dir=tmp_path)
+    app.state.controller.browser = FakeBrowser()
+    client = TestClient(app)
+    assert client.get("/api/state").json()["welcome"] is True
+    assert client.post("/api/welcome/done").json()["welcome"] is False
+    again = create_app(_web("A", mode="conversation"), data_dir=tmp_path)
+    assert again.state.controller.snapshot()["welcome"] is False
+
+
+@pytest.mark.parametrize("works", [True, False])
+def test_connecting_an_account_seats_that_participant(tmp_path, works: bool) -> None:
+    cfg = _web("A", mode="conversation")
+    person = cfg.participants[0]
+    person.enabled = False
+    ctrl = create_app(cfg, data_dir=tmp_path).state.controller
+
+    class Site(FakeBrowser):
+        signed_in: set[str] = set()
+
+        def open_login_window(self, provider: str) -> None:
+            if works:
+                self.signed_in = {provider}
+
+    ctrl.browser = Site()
+    ctrl.open_login(person.provider or person.model, join=True)
+    for _ in range(500):
+        if not ctrl.login_active:
+            break
+        time.sleep(0.01)
+    assert not ctrl.login_active and person.enabled is works
+    assert ctrl.snapshot()["welcome"] is not works
